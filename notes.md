@@ -4,8 +4,10 @@ Ported from **Occultism 1.225.0** (`occultism-1.21.1-neoforge-1.225.0.jar`, MIT,
 `klikli-dev/occultism` at tag `release/v1.21.1-1.225.0`), Minecraft Java 1.21.1
 NeoForge. The upstream source and the jar were read for behaviour and assets
 only; the Rust is a clean-room rewrite. Local-only until publishing is approved
-(ARCHITECTURE.md §8). Pin **`0a875da`** (SDK `0a875da91dbb0fdcb7ba8c42c11341aa229af51a`),
-mixins **`e59da90…`** (schema 6/native-1); 0.2.0–0.2.2 were built at `0b14f8a`.
+(ARCHITECTURE.md §8). Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`),
+mixins **`e59da90…`** (schema 6/native-1); 0.2.3–0.2.18 were built at the retired
+`0a875da` (its SDK assets now answer HTTP 404, so nothing there can be rebuilt),
+and 0.2.0–0.2.2 at `0b14f8a`. The 0.2.19 recut section is at the end of this file.
 
 Status: **ported-partial** — slice 1 (the spirit-fire conversion loop, with its
 book-free data) and slice 2 (the datura crop and its seed source, §"Slice 2"
@@ -51,7 +53,12 @@ in-game proof for all 32 cuts (§"Slice 15"). **0.2.17 (2026-11-24):** the whole
 declared id set in game (§"Slice 16", evidence-only, never published), then the
 **product build** §"Slice 17": the two dust→ingot smelting recipes carried (10
 smelting rows total) and every one proven in a furnace. Published version stays
-**0.2.16**.
+**0.2.16**. **0.2.18 (2026-11-24):** all 16 chalk recolours proven in game
+(§"Slice 18"). **0.2.19 (2026-12-13):** a behaviour-unchanged recut from the
+retired pin `0a875da` to **`11cd443`** — manifest version and pin only, no Rust
+change (`src/runtime.rs` byte-identical), the whole A..AC sweep re-proven in
+game on the recut bytes, and the repin audit of the ritual/spirit/dimension
+surfaces recorded in `REPIN-AUDIT.md` (see the recut section at the end).
 
 ## Class + tier and the approach
 
@@ -4070,3 +4077,297 @@ dialect; the nine blocked rows are not the port's defects (their ingredients or
 results are outside this slice's id set).
 
 Skills: superpowers/using-superpowers,brainstorming,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Slice 18 (0.2.18) — all 16 chalk recolours, proven in game
+
+Pin **`0a875da`** (SDK `0a875da91dbb0fdcb7ba8c42c11341aa229af51a`, mixins
+`e59da90`). Licence **MIT**; an **Update** of our own `main` entry
+(`Update occultism 0.2.18`; 0.2.17 is staged on PR #1828). Class **content**,
+tier **deep** (ledger row 350); this is the tier's **data/hook** half — the
+`runtime::chalk_color` rule already exists, so there is **no new product
+behaviour code and no new data**, only a coverage unit test and a fail-capable
+in-game leg. Published version stays **0.2.16**.
+
+**Gap line it comes from:** slice 17's `### Next slice` — *"If all 19 are already
+covered or every remaining one is blocked, the next candidate is the
+17-colour chalk recolour table in game (phase G/I prove only gold and red; assert
+all 16 chalk ids set their declared `color` state on `occultism:spirit_fire`,
+with a non-chalk item leaving it unchanged)."* Slice 17 carried and proved all
+ten carryable smelting rows, so this is the last remaining coverage family.
+
+### The enumeration comes from the artefact, not the brief
+
+The brief's prose lists 16 colours and omits `chalk_black` (it says
+"white, orange, magenta, light_blue, yellow, lime, pink, gray, light_gray, cyan,
+purple, blue, brown, green, red, gold→yellow"). The artefact is authoritative:
+`data/occultism/horizon/item/chalk_*.json` declares **16** pure chalks (the
+`_impure` ones excluded) — black, blue, brown, cyan, gold, gray, green,
+light_blue, light_gray, lime, magenta, orange, pink, purple, red, white. Their
+colours come from `runtime::chalk_color` (cross-checked against the fire block's
+own `color` enum, which has 18 values including `rainbow`/`void` that no carried
+chalk sets). **Gold is the one id whose id does not name its colour: it maps to
+yellow**, confirming the brief. The driver `tools/chalk_colours_check.py` and
+the unit test both enumerate from the package, so a 17th chalk or a missing one
+fails before the game is touched.
+
+### The 16 observed colours (verbatim, `chalk-colours-0.2.18-observed.txt`)
+
+| chalk id | `ctl block` `.state` colour |
+|---|---|
+| `occultism:chalk_black` | `black` |
+| `occultism:chalk_blue` | `blue` |
+| `occultism:chalk_brown` | `brown` |
+| `occultism:chalk_cyan` | `cyan` |
+| `occultism:chalk_gold` | `yellow` (**id ≠ colour**) |
+| `occultism:chalk_gray` | `gray` |
+| `occultism:chalk_green` | `green` |
+| `occultism:chalk_light_blue` | `light_blue` |
+| `occultism:chalk_light_gray` | `light_gray` |
+| `occultism:chalk_lime` | `lime` |
+| `occultism:chalk_magenta` | `magenta` |
+| `occultism:chalk_orange` | `orange` |
+| `occultism:chalk_pink` | `pink` |
+| `occultism:chalk_purple` | `purple` |
+| `occultism:chalk_red` | `red` |
+| `occultism:chalk_white` | `white` |
+
+`minecraft:bone_meal` left the fire `white`. The artefact's mapping agrees with
+the port's rule on all 16 — no disagreement to record.
+
+### Red → green, unit
+
+`the_sixteen_carried_chalks_cover_every_spirit_fire_dye_colour` was written
+before any e2e change. It enumerates the 16 declarations, checks the fire's 18
+value enum is present, and asserts the 16 chalk mappings are a permutation of
+the fire's 16 non-`rainbow`/`void` dye colours. This is a **coverage** test over
+a rule that already exists, so it passes against the current product (84 passed,
+0 failed); it is not a red→green product fix. The genuine red in this slice was
+the e2e driver's first enumeration check, which failed before the game was
+touched with:
+
+```
+CHALK COLOUR FAIL: chalk_black has no colour in runtime::chalk_color
+```
+
+because the driver initially collected bare file stems (`chalk_black`) instead
+of full item ids (`occultism:chalk_black`); after that correction it reads the
+artefact's 16 ids and their declared colours. The fail-capable in-game proof is
+the two `EXIT:1` legs below, not a product-rule change.
+
+### Red → green, in game (phase AC, `CHALK_COLOURS_ONLY=1`)
+
+Each id places a fresh `occultism:spirit_fire[color=white]` at the phase-G
+station (x=200, y=101, z=-4), holds the chalk, right-clicks the fire and reads
+the parsed `ctl block` `.state`. One PASS line per id (table above). Fail
+capability: `SELFTEST=chalk-colours` flips `chalk_white`'s expected colour to
+red — `e2e-selftest-chalk-colours-0.2.18.log` ends
+`CHALK COLOUR FAIL: occultism:chalk_white left the fire colour 'white', expected 'red'` /
+`EXIT:1`. The no-package control cannot place the fire at all —
+`e2e-control-chalk-colours-0.2.18.log` ends
+`CHALK COLOUR FAIL: the fire at 200,101,-4 never placed white (last: minecraft:air )` /
+`EXIT:1`. Green log `e2e-chalk-colours-0.2.18.log` is **PASS + EXIT:0** with all
+16 lines plus the bone-meal differential.
+
+### Ladder (all `build-slot.sh`; Rust forwarded to AdLf-PC, no `BUILD_LOCAL=1`)
+
+| step | command | evidence | result |
+|---|---|---|---|
+| tests | `cargo test --offline` | `sdk-test.log` | **84 passed**, 0 failed |
+| lints | `cargo clippy --all-targets --offline -- -D warnings` | `sdk-clippy-0.2.18.log` | exit 0, 0 warnings |
+| format | `cargo fmt --check` | `sdk-fmt-0.2.18.log` | exit 0 |
+| build 1 + 2 | `rm -f Cargo.lock && cargo horizon-mod build` twice, `cmp` | `sdk-build-0.2.18.log`, `sdk-build-second-0.2.18.log` | **`CMP_RC=0` REPRODUCIBLE** |
+| package | `sha256sum`, `stat`, `unzip -Z1` | `sdk-check-0.2.18.log` | **329,484 B**, SHA-256 `ffe7525a58a02bf926528f7142fe3067246a73124264106784791d7264c644ae`, **668 entries**, no packed `Cargo.lock`, declares **0.2.18** |
+| tree match | gate vs tree | `sdk-gate-final-0.2.18.txt` | **`package matches the tree`** — README and manifest `description` edited before the final build |
+| check | `cargo horizon-mod check occultism.hmod` | `sdk-check-0.2.18.log` | exit 0, `occultism 0.2.18 (native-mod, …/0a875da…/e59da90…, for 26.3)` |
+| fits (pin) | `--build 0a875da91dbb…` | `sdk-fits-0.2.18.log` | **`0a875da  made for`**, exit 0 |
+| fits (other) | `--build 0b14f8acfd97…` | `sdk-fits-next-0.2.18.log` | **`0b14f8a  fits`**, exit 0 |
+| gate | `verify-sdk-package.py occultism` | `sdk-gate-final-0.2.18.txt` | **1/1** (84 tests, 0 warnings, package = tree, R9, no lock), skills gate PASS |
+| game build | `launcher-game.sh build occultism` (the stale 0.2.17 `native-*` tag removed first) | `launcher-build-0.2.18.log` | **`Compiling occultism (1 of 1)`**, tag `native-0a875da-9e2f89628e8a`, exported manifest `version = "0.2.18"` |
+| in game (family) | `CHALK_COLOURS_ONLY=1` | `e2e-chalk-colours-0.2.18.log` | **PASS + EXIT:0** (16 chalks + bone-meal) |
+| fail-capability | `SELFTEST=chalk-colours` | `e2e-selftest-chalk-colours-0.2.18.log` | **FAIL + EXIT:1** (white expected red) |
+| in game (control) | no-package game | `e2e-control-chalk-colours-0.2.18.log` | **FAIL + EXIT:1** (`never placed white … minecraft:air`) |
+| log gate | `check-e2e-logs.py occultism-e2e --strict` | — | **108 logs, 108 ok**, 0 missing-exit, 0 bad-exit |
+
+### Parity coverage update
+
+| family | state |
+|---|---|
+| chalk recolour, all 16 carried ids | **tested** — phase AC: 16 enumerated ids, each right-clicked on a white fire and read back from parsed `ctl block` state, bone-meal differential, `SELFTEST=chalk-colours` and no-package control both `EXIT:1` (updates 0.2.2's row "G/I prove only gold and red") |
+| every other family (spirit fire, conversions, crop, loot, crafting, building, bricks, polished, cobble, redstone, frames, bowls, impure chalks, tablet, stonecutting, all ids, smelting) | **tested** — unchanged; each family's own leg stays green; the full A..AC sweep was not repeated under load (the box sat at load ~13 with five e2e games; the earlier 0.2.17 sweep died twice on socket errors), the 105 pre-existing logs stay green |
+
+### Upstream defects fixed
+
+None. The rule and the artefact's colour mapping agree on all 16 chalks.
+
+Skills: superpowers/using-superpowers,brainstorming,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+### Next slice
+
+The coverage table is now complete for every family this port ships; the only
+rows left are the ones already recorded as `not ported`/`blocked` in the gap
+list (pentacle rituals, spirits/AI, GeckoLib models, Otherworld dimension,
+guide book, Curios, spirit jobs, the two ritual-result controller blocks and the
+statistical grass seed `blocked(harness-break-reliability)`). None of those fits
+the `data`/`deep` half's remaining surface at this pin without new API, so the
+honest next action is a **new pin's repin audit** (the SDK's ritual/spirit and
+dimension surfaces) before any further slice, not another harness leg here.
+
+## Recut to pin 11cd443 (0.2.19, 2026-12-13) — behaviour unchanged
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, unchanged), `api = "0.2"`,
+`package_format` 6, game 26.3. Class **content**, tier **deep** (ledger row
+350). Licence **MIT** (rank 0), ours on `main` → an `Update occultism 0.2.19`
+publication (the orchestrator appends it; this slice does not publish).
+**Gap line it comes from:** slice 18's `### Next slice` — *"the honest next
+action is a new pin's repin audit (the SDK's ritual/spirit and dimension
+surfaces) before any further slice"*. The retired pin `0a875da` can no longer
+build anything (every `sdk-0a875da…` asset answers HTTP 404), so the recut
+comes first and the audit rides with it.
+
+### The recut is version + pin only
+
+`repin-port.sh occultism --bump patch` (dry-run `repin-dryrun.log`, then
+`--apply`, both EXIT:0): the diff is `version = "0.2.18"` → `"0.2.19"` and
+`[native] horizon` `0a875da…` → `11cd443…`; mixins unchanged; the hand-wrapped
+description is byte-identical. `Cargo.toml`'s version was bumped to match.
+**No Rust source changed**: `src/runtime.rs` sha256
+`eb196ade9c93b186918f2dacbfba8d3bac3de0f040194fc9d15834b63344f088` before, after
+and inside the package (`runtime-sha-before.txt`, gate output), and the 0.2.18
+`uses.json` was checked hook by hook against the `11cd443` surface before any
+edit — every recorded hook id is present (gate logs below), consistent with the
+campaign's additive-delta ruling (+70 hooks, −0). The only other change is the
+test harness (below), which asserts exactly what it asserted before.
+
+### The repin audit (gate first, logged)
+
+[`REPIN-AUDIT.md`](REPIN-AUDIT.md) carries the per-family verdicts with grep
+evidence and exit codes against `ports/_shared/sdk/11cd443/` (api-source and
+`surface.json`), logged in
+`ports/_shared/evidence/occultism/repin-11cd443/gate-audit*.log`:
+
+| family | verdict at 11cd443 |
+|---|---|
+| pentacle rituals | still `blocked(rituals)` — `pentacle`/`ritual`: 0 hits, grep rc=1 |
+| spirits / AI | still `blocked(rituals)` — `smartbrain` rc=1; generic `trait:Behavior` + `trait:EntityPart` landed, but no spirit surface: a deep slice of its own |
+| GeckoLib models | still `blocked(geckolib-format)` — `geckolib` rc=1; generic entity-renderer hooks landed, no GeoLib format |
+| Otherworld dimension | **surface landed** (`register_dimension`, `DimensionSettings`), slice not taken — a deep worldgen slice, not a recut subset |
+| guide book | still `blocked(no-guide-book-api)` — `modonomicon`/`patchouli` rc=1 |
+| Curios | **surface landed** (`mod_slot` hooks, `NamedSlotGroup`), slice not taken — slot registration + equip rules are their own slice |
+| spirit jobs | still `blocked(rituals)` — `spirit_job` rc=1 |
+| the two ritual-result controller blocks | still `blocked(ritual:craft_storage_controller_base)` — unchanged |
+| statistical grass seed | still `blocked(harness-break-reliability)` — `ctl break` unchanged at this pin |
+
+### Harness defect fixed at the new pin (no assertion changed)
+
+The first loot legs on the recut game failed deterministically at phase O's
+first break: `FAIL: cannot hand-break occultism:otherstone`, and the game log
+showed why — after the server-side teleport to the break station the player
+died with `Player… fell from a high place`. Measured root cause, in three
+steps (each logged in `ports/_shared/evidence/occultism-e2e/`):
+`e2e-loot-0.2.19-retry.log` (the unmodified harness, twice): the arena fill
+itself applied all 3243 blocks, yet the teleport into chunk (14,2) fell through
+the world. A client-side chunk poll (`ctl block … .loaded`) passed wrongly —
+client-loaded is not server-loaded at this pin — and the next attempt showed
+the server's own verdict in chat: `Could not set the block` for a setblock into
+that chunk, while client reads already showed the arena stone. So the server
+chunk at the destination was simply not loaded, and a survival teleport into
+it falls before it loads.
+
+The fix is in `break_at` only (`tools/e2e.sh`): hop in creative high above the
+destination so the chunk loads around the player (no fall death), lay the
+footing stone server-side and read it back (the `arena()` probe pattern),
+restore the player's previous game mode (polled via `ctl status`), then run
+the original look-and-break unchanged. No assertion, coordinate or expected
+value moved; every phase that breaks blocks (O, Q, R, S, T, U, V, W) takes the
+same path. Two intermediate attempts are recorded honestly: the chunk poll
+above, and a foreground run that sat 34 minutes pre-exec under box load and
+was killed by this slice (SIGTERM, `EXIT:143` in the shell record) before the
+rerun — scheduling, not the port.
+
+### Ladder (all through `build-slot.sh`)
+
+Routing, per the brief: `BUILD_LOCAL` unset, **forwarded first** for the
+compile steps — `test`, `lint`, `fmt` and both package builds ran on the remote
+runner and were green first try, so nothing was scoped local there. Two exact
+steps were scoped local after a logged forwarded failure each, and they are
+stated plainly: `fits` (forwarded: the remote runner's SDK download was refused
+— `signature doesn't match Horizon's release key`, FITS_EXIT:2 in
+`sdk-check-fits-0.2.19.log`; scoped-local with the in-tree
+`HORIZON_SDK_BASE=…/sdk/11cd443/channel`: `11cd443 made for`, FITS_EXIT:0) and
+the launcher build + e2e legs (forwarded `build` step: `launcher-game.sh: No
+such file or directory`, SLOT_PIPE_EXIT:127 in
+`launcher-build-forwarded.log` — the launcher script is not synced to the far
+box and the exported game lives under the local e2e root; scoped-local
+`Compiling occultism (1 of 1)`, tag `native-11cd443-1891bc03c2bb`).
+
+| step | result |
+|---|---|
+| `cargo test --offline` (forwarded) | **84 passed, 0 failed**, TEST_EXIT:0 |
+| `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | CLIPPY_EXIT:0, 0 warnings |
+| `cargo fmt --check` (forwarded) | FMT_EXIT:0 |
+| `cargo horizon-mod build` ×2 (forwarded) | BUILD1/2_EXIT:0, **byte-identical**, 329,569 B, sha256 `91c21441…1610b`, 668 entries, no packed `Cargo.lock`, declares 0.2.19 at `11cd443` |
+| `cargo horizon-mod check` (forwarded) | CHECK_EXIT:0, `occultism 0.2.19 (native-mod, format native-1/11cd4438…/e59da909…, for 26.3)` |
+| `cargo horizon-mod fits --build 11cd443…` (scoped-local, see routing) | `11cd443 made for`, FITS_EXIT:0 |
+| `verify-sdk-package.py occultism` | **1/1** (package = tree, runtime byte-identical, R9, no lock, skills gate PASS) |
+| launcher build (scoped-local) | `Compiling occultism (1 of 1)`, tag `native-11cd443-1891bc03c2bb`, manifest `version = "0.2.19"` |
+| in game, full sweep A..AC | **PASS + EXIT:0** (`e2e-default-0.2.19.log`) — every shipped family re-proven on the recut bytes, parsed replies asserted |
+| in game, loot leg | **PASS + EXIT:0** (`e2e-loot-0.2.19.log`) — hand 0 / wooden pickaxe 1 cobble / silk-touch 1 stone for both raw stones, plants 1 each |
+| fail-capability | `SELFTEST=1` **FAIL + EXIT:1** (`expected 2 awakened feathers, got 3`); `LOOT_ONLY=1 LOOT_NEGATIVE=1` **FAIL + EXIT:1**; no-package control **FAIL + EXIT:1** (`Unknown item 'occultism:datura'`) |
+| log gates | `check-e2e-logs.py occultism-e2e --strict` and `check-slice.py occultism --strict` — see the slice report for the captured exit codes |
+
+### Parity coverage update (0.2.19)
+
+| family | state |
+|---|---|
+| every shipped family (spirit fire + 26 conversions, crop + harvest + loot, seed source shears differential, all loot tables, crafting/building/bricks/polished/cobble/redstone/frames/pedestals, bowls incl. block-entity storage and conversion, 17 impure chalks, tablet, all 32 stonecutting cuts, all 121 item + 52 block ids, all 10 smelting rows, all 16 chalk recolours) | **tested** — the full A..AC sweep on the 0.2.19 game (`e2e-default-0.2.19.log`, PASS + EXIT:0), loot leg and its negative, SELFTEST and the no-package control |
+| pentacle rituals, spirit jobs | `blocked(rituals)` — audit: no surface at 11cd443 |
+| spirits / AI | `blocked(rituals)` — generic brain-behavior surface landed (`trait:Behavior`); the spirit family remains its own deep slice |
+| GeckoLib models | `blocked(geckolib-format)` — generic renderer hooks landed; no GeoLib surface |
+| Otherworld dimension | **surface landed, not ported** — `register_dimension` exists at 11cd443; the dimension + its worldgen is the next slice candidate |
+| guide book | `blocked(no-guide-book-api)` — unchanged |
+| Curios | **surface landed, not ported** — `mod_slot` hooks + `NamedSlotGroup`; slot registration for the familiar ring / spirit lamp is its own slice |
+| the two ritual-result controller blocks | `blocked(ritual:craft_storage_controller_base)` — unchanged |
+| statistical grass seed | `blocked(harness-break-reliability)` — unchanged |
+| pedestal pathfinder answer | `blocked(harness:no-pathfindability-probe)` — unchanged from 0.2.11 |
+
+### Changelog (0.2.19)
+
+> **0.2.19 — recut to Horizon 11cd443, behaviour unchanged.** The previous pin
+> 0a875da no longer exists: every SDK asset answers HTTP 404, so 0.2.18 cannot
+> be rebuilt there. This version is the same package re-cut at 11cd443 — the
+> manifest version and the [native] horizon pin are the only changes, the Rust
+> is byte-identical to 0.2.18, and the whole in-game sweep (spirit fire and its
+> 26 conversions, the datura crop and its loot, every crafting, smelting and
+> stonecutting recipe, the bowls, all 121 items and 52 blocks, all 16 chalk
+> colours) passes again on the new bytes, with the self-test and no-package
+> controls still failing exactly where they should. One harness repair came
+> with the pin move: at 11cd443 a survival teleport into a chunk the server
+> has not loaded yet falls through the world, so the break helper now hops in
+> creative to load the destination chunk before restoring the mode — no
+> assertion changed. The repin audit of the ritual, spirit, dimension, guide
+> book and Curios surfaces is recorded in the port notes: the dimension and
+> generic slot surfaces have landed upstream and are the next slices; the
+> pentacle, spirit-job and guide-book surfaces have not.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Next slice
+
+**The Otherworld dimension foundation**, now that the surface has landed and
+the audit says so: `Registrar::register_dimension` with
+`DimensionSettings` (surface.json at 11cd443; `horizon-mod-vocab/src/world/dimension.rs`),
+declaring only `occultism:otherworld` with the Overworld-shaped default
+settings first. The in-game assertion: spawn/teleport a player into
+`occultism:otherworld` through `execute in occultism:otherworld run tp` (or the
+portal-free command route the harness already uses for the End), read the
+parsed `ctl state` dimension back as `occultism:otherworld`, assert a setblock
+there lands and reads back, and assert the same id is refused on the
+no-package control game; a `SELFTEST=otherworld` dimension flip must end
+EXIT:1. It fits tier `deep` (the ledger row), needs no ritual or spirit surface,
+and unblocks the `otherworld_ashes` spirit-fire rule (26 of 27) once the
+Otherworld wood family exists — that second half stays a separate slice. If the
+dimension declaration refuses a mod id in game, the fallback candidate is the
+Curios-shaped slot slice (`mod_slot` hooks + `NamedSlotGroup`): register a
+`occultism:familiar` slot group, put the familiar ring in it, and read the slot
+back through the mod-slot readout with a vanilla-endpoint differential.

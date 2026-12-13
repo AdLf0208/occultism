@@ -223,6 +223,17 @@
 # must FAIL that run. The statistical grass seed and the ritual-result blocks
 # are not ids the package declares, so neither is a candidate here.
 #
+# All 16 carried chalk ids (0.2.18) are exercised in phase AC: the harness
+# enumerates them from the package's own item declarations (impure ones excluded)
+# and reads each declared colour from runtime::chalk_color, cross-checked against
+# the fire block's own color enum. Each id places a fresh white spirit fire,
+# right-clicks it and reads the parsed ctl block state back; one PASS line per
+# chalk, with minecraft:bone_meal as the non-chalk differential that must leave
+# the fire white. The earlier phases only clicked gold (G) and red (I).
+# CHALK_COLOURS_ONLY=1 is this family's red/green leg; SELFTEST=chalk-colours
+# flips one expected colour, so a working package must FAIL that run. On a game
+# without the package the fire cannot be placed, so the same leg ends EXIT:1.
+#
 # SELFTEST=1 flips the count assertion (3 awakened feathers -> 2): it must FAIL,
 # proving the scenario can fail. NEGATIVE=1 flips the ripe-crop harvest's
 # assertion (a ripe crop must drop a fruit) the same way; LOOT_NEGATIVE=1 is the
@@ -355,6 +366,15 @@ esac
 # `SMELT_ONLY=1` launches, lays the arena and runs only phase AB (the red/green
 # leg for the ten carryable smelting recipes), then exits 0.
 SMELT_ONLY=${SMELT_ONLY:-0}
+# `SELFTEST=chalk-colours` (CHALK_COLOURS_SELFTEST=1) flips one chalk's expected
+# colour, so a working package must FAIL this run (see phase AC).
+CHALK_COLOURS_SELFTEST=${CHALK_COLOURS_SELFTEST:-0}
+case "$SELFTEST" in
+    chalk-colours) CHALK_COLOURS_SELFTEST=1; SELFTEST=0 ;;
+esac
+# `CHALK_COLOURS_ONLY=1` launches, lays the arena and runs only phase AC (the
+# red/green leg for all 16 carried chalk recolours), then exits 0.
+CHALK_COLOURS_ONLY=${CHALK_COLOURS_ONLY:-0}
 # `CONTROL_LEG=1` runs the packaged leg first on the same socket, as 0.2.0/0.2.2 did.
 # The default is a *separate* invocation (`GAME=$CONTROL_GAME`), because a control
 # launch in the same HORIZON_HOME leaves the main game without its log file and the
@@ -533,8 +553,40 @@ mine() { # mine X Y Z -> the ctl break reply
 # collects it, and retry once — the client occasionally misses the first swing on
 # a fresh target.
 break_at() { # break_at X Y Z -> the ctl break reply (the last attempt's, only)
-    local x=$1 y=$2 z=$3 reply
-    ctl command "execute in minecraft:the_end run tp @s $((x)).5 101 $((z + 2)).5" >/dev/null
+    local x=$1 y=$2 z=$3 reply footing=false mode
+    # At pin 11cd443 a server-side tp into a chunk the server has not loaded yet
+    # drops the survival player through the world ("fell from a high place",
+    # measured on the 0.2.19 recut's first loot legs; the arena fill itself
+    # applied all 3243 blocks, client-side reads already show that stone, and
+    # the server answers "Could not set the block" in the unloaded chunk).
+    # Hop in creative high above the destination so the chunk loads around the
+    # player with no fall death, lay and read back the footing stone (the
+    # arena()'s own probe pattern), restore the mode, then break as before.
+    mode=$(ctl status 2>/dev/null | jq -r '.server.game_mode // 1')
+    ctl command "gamemode creative @s" >/dev/null
+    ctl wait 4 >/dev/null
+    ctl command "execute in minecraft:the_end run tp @s $((x)).5 120 $((z + 2)).5" >/dev/null
+    ctl wait 30 >/dev/null
+    ctl command "execute in minecraft:the_end run tp @s $((x)).5 102 $((z + 2)).5" >/dev/null
+    ctl wait 10 >/dev/null
+    for _ in $(seq 1 8); do
+        end "setblock $x 100 $((z + 2)) minecraft:stone"
+        ctl wait 10 >/dev/null
+        if [ "$(block_name "$x" 100 $((z + 2)))" = "minecraft:stone" ]; then
+            footing=true
+            break
+        fi
+    done
+    [ "$footing" = true ] || return 1
+    case "$mode" in
+        0) ctl command "gamemode survival @s" >/dev/null ;;
+        2) ctl command "gamemode adventure @s" >/dev/null ;;
+        *) ctl command "gamemode creative @s" >/dev/null ;;
+    esac
+    for _ in $(seq 1 40); do
+        [ "$(ctl status 2>/dev/null | jq -r '.server.game_mode // ""')" = "$mode" ] && break
+        ctl wait 1 >/dev/null
+    done
     ctl wait 4 >/dev/null
     ctl look-at-block "$x" "$y" "$z" up >/dev/null
     ctl wait 2 >/dev/null
@@ -1228,6 +1280,23 @@ phase_smelting() {
         || fail "the smelting check failed (see the SMELT FAIL line above)"
 }
 
+# Phase AC: every one of the 16 carried chalks recolours spirit fire to its
+# declared colour. The driver enumerates the ids and colours from the artefact,
+# places a white fire for each, right-clicks it and reads the parsed state back;
+# bone_meal is the non-chalk differential. CHALK_COLOURS_SELFTEST=1 flips one
+# expected colour, so a working package must FAIL that run.
+phase_chalk_colours() {
+    echo "== AC: all 16 carried chalks recolour spirit fire =="
+    end "gamerule random_tick_speed 0"
+    end "difficulty peaceful"
+    end "kill @e[type=!player]"
+    ctl wait 20 >/dev/null
+    CHALK_COLOURS_SELFTEST=$CHALK_COLOURS_SELFTEST \
+        python3 "$PORT/tools/chalk_colours_check.py" \
+        "$SOCK" "$CTL" "$X0" 101 "$Z_PAINT" \
+        || fail "the chalk-colour check failed (see the CHALK COLOUR FAIL line above)"
+}
+
 # The stonecutting family's control: the ids a game without the package has not
 # got. The real differential (vanilla stone makes no occultism slab) is in the
 # phase itself.
@@ -1508,6 +1577,13 @@ fi
 if [ "$SMELT_ONLY" = 1 ]; then
     phase_smelting
     echo "PASS: all ten carryable smelting recipes cook in a real furnace at 200 ticks (their declared id, count and experience), the input is consumed, and a fuel-less furnace or a wrong input makes nothing; a game without the package knows neither new dust ingredient"
+    exit 0
+fi
+
+# The red/green leg for the chalk-recolour family: launch, arena, phase AC only.
+if [ "$CHALK_COLOURS_ONLY" = 1 ]; then
+    phase_chalk_colours
+    echo "PASS: all 16 carried chalks (enumerated from the package's own item declarations) recolour spirit fire from white to their declared colour, read back from the parsed ctl block state, with minecraft:bone_meal leaving it white; gold maps to yellow and black is one of the 16"
     exit 0
 fi
 
@@ -2103,5 +2179,7 @@ phase_stonecut
 phase_all_ids
 
 phase_smelting
+
+phase_chalk_colours
 
 echo "PASS: spirit fire lights from datura and flint and steel, converts a 3-feather stack into exactly 3 awakened feathers with the recipe table read from the carried data (26 of 27 rules), leaves an unmatched item alone, keeps a feather on plain stone, takes its colour from a gold chalk, and ignores datura two blocks away; /occultism info is operator-only, answers a non-fire position without naming a block and is refused to a level-0 LAN guest while /occultism recipes still answers it; a spectator's chalk and lighter change nothing and consume no datura, while a survival player's do; the datura crop binds ages 0..7, occultism:datura_seeds plant it on farmland (and not on stone), it ripens by random tick, a right click harvests a ripe crop into exactly 1 fruit and at least 1 seed and replants it while a young one is left alone, mining the crop gives the carried loot table's two branches, and short grass broken with shears rolls its own loot and never the jar's 2% seed; and the four carried block loot tables give otherstone and otherrock nothing to a bare hand, exactly one othercobblestone/othercobblerock to a wooden pickaxe and themselves to a silk-touch pickaxe, and one otherflower and one natural sapling to a bare hand; and the two carried crafting recipes craft at a real table: a 3x3 grid of datura fruit, of datura seed and a mixed fruit/seed grid each make exactly one occultism:demons_dream_essence with every ingredient consumed, nine dirt and eight fruit with one dirt make nothing, and the shapeless awakened feather + purified ink + taboo book make one occultism:book_of_binding_empty; and the six carried otherstone/otherrock building recipes craft at a real table (six slabs from three stones in the middle row, four stairs, six walls, every ingredient consumed, three dirt making nothing) and each block reads its stone template's default state, drops nothing to a bare hand and exactly one of itself to a wooden pickaxe, two walls connect, and a double slab drops two; and the twelve bricks-tier blocks work the same way: their ten grids craft at a real table with every ingredient consumed (four dirt in the same 2x2 and three stones one cell short make nothing), a chain in one table turns twelve stones into bricks, six bricks into four stairs, three bricks into six slabs and two slabs into one chiseled block, the cracked pair smelts in a real furnace while a fuel-less furnace stays idle, all twelve read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a brick wall pair connects, and a double brick slab drops two; and the eight polished-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four polished blocks in the 2x2 and four dirt make nothing), the polished pair smelts in a real furnace (one raw stone + one coal makes exactly one polished block and consumes the input, while a fuel-less furnace stays idle), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a polished wall pair connects, a double polished slab drops two, and polished_otherrock_slab (the table the jar omits) drops one; and the eight cobblestone-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four cobble blocks in the 2x2 and four dirt make nothing), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a cobble wall pair connects, a double cobble slab drops two, othercobblerock_slab (the table the jar omits) drops one, and the raw stones drop one othercobblestone/othercobblerock without silk touch and keep themselves with it; and the four redstone-pair blocks work the same way: one stone in a real table makes one button and two stones in one row make one pressure plate (every ingredient consumed, while a cobble button grid and a cobble plate grid make nothing and one stone in the plate grid makes the button rather than the plate), the cobble block smelts back into the stone in a real furnace at 200 ticks and 0.5 experience while a fuel-less furnace stays idle, each block reads its template's default state and drops exactly one of itself to a bare hand and one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential), each plate reads powered=true under the player and false after stepping off, and each button reads powered=true after a click, is still pressed ten ticks later and false after its press duration; and the frames and pedestals work the same way: eight stones in a ring make one occultism:otherstone_frame or occultism:otherrock_frame (items, given and refused by /setblock), five slabs + one stone make one occultism:otherstone_pedestal or occultism:otherstone_pedestal_silver (whose file is otherrock_pedestal.json), every ingredient is consumed, a ninth stone in the frame's hole and one slab short of the pedestal make nothing, and each pedestal reads its state, drops nothing to a bare hand and exactly one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential); and the six sacrificial bowls work end to end: their grids make one bowl each with every ingredient consumed (four stones and seven gold making nothing), each of the six places and reads back, a damaged diamond sword goes into a plain and a golden bowl and comes back to an empty hand with its component after being read through the block entity, five dirt put exactly one in the bowl and leave four in the hand, breaking a full bowl drops the bowl and spills its stack, a feather in a plain bowl over spirit fire becomes an awakened feather while a golden bowl leaves it a feather, a sneaking click changes nothing, and every bowl drops one to a bare hand and one to a wooden pickaxe with otherstone's hand break at nothing; and the 17 impure-chalk recipes craft at a real table: each grid makes its impure chalk with every ingredient consumed and the grid emptied, the nested chalk base resolves through both burnt stones and every tag-keyed cell through its member (no 'invalid ingredient' in the game log), a pink grid with dirt for one demonic meat and a two-column chalk-base grid with no otherworld wood make nothing, and the polished pair smelts into burnt otherstone/otherrock in a real furnace (200 ticks, 0.15 experience) while a fuel-less one stays idle; and all 32 carried stonecutting recipes cut at a real stonecutter: every ingredient fed into slot 600, its occultism:stonecutting/<stem> offer selected by a GUI cell click, slot 650's output id and count asserted with the input consumed, a different selected cell yields a different result, and vanilla stone offers no occultism recipe; every declared id is in game too: all 121 item ids give exactly one stack of their own id, all 52 block ids read their declared default state, and a made-up occultism id is refused as an item and as a block"

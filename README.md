@@ -31,7 +31,12 @@ recipes the jar ships but the package did not yet carry — `#c:dusts/gold` →
 furnace: declared input and fuel, output id, count and experience, the input
 consumed, and a fuel-less furnace or a wrong input making nothing. The jar's
 other nine smelting rows name an unported ingredient tag or result and are
-recorded as blocked, never invented.
+recorded as blocked, never invented. Version 0.2.18 proves **all 16** carried
+chalks in game: each id enumerated from the package's own item declarations,
+right-clicked on a white spirit fire and read back from the parsed `ctl block`
+state as its declared colour (gold maps to yellow, black is one of the 16), with
+a non-chalk item leaving the fire white. Earlier slices only clicked gold and
+red; the full set, including the non-name-mapping gold chalk, is now exercised.
 
 ## What works
 

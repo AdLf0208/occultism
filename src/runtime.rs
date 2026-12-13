@@ -665,6 +665,77 @@ mod tests {
         assert_eq!(chalk_color("minecraft:bone_meal"), None);
     }
 
+    /// The 16 carried chalk ids are enumerated from the package's own item
+    /// declarations; their colours are checked against the fire's own `color`
+    /// enum, so this pins the in-game parity leg's input without a prose list.
+    #[test]
+    fn the_sixteen_carried_chalks_cover_every_spirit_fire_dye_colour() {
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/occultism/horizon/item");
+        let mut chalks: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .map(|entry| {
+                entry
+                    .expect("read a chalk item declaration")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .filter(|name| {
+                name.starts_with("chalk_") && name.ends_with(".json") && !name.contains("_impure")
+            })
+            .map(|name| name.trim_end_matches(".json").to_owned())
+            .collect();
+        chalks.sort();
+        assert_eq!(chalks.len(), 16, "carried pure chalks: {chalks:?}");
+
+        // The block's own enum is the authority for the colour values.
+        let block = content("occultism/horizon/block/spirit_fire.json");
+        let state = block
+            .split("\"state_properties\"")
+            .nth(1)
+            .expect("the fire's state_properties");
+        let color = state.split("\"color\"").nth(1).expect("the color property");
+        let values = color.split("\"values\"").nth(1).expect("the color values");
+        let values = values
+            .split(']')
+            .next()
+            .expect("the end of the color values");
+        let fire_colours: Vec<&str> = values
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert_eq!(
+            fire_colours.len(),
+            18,
+            "the fire's color enum: {fire_colours:?}"
+        );
+        let mut dyes: Vec<&str> = fire_colours
+            .into_iter()
+            .filter(|colour| *colour != "rainbow" && *colour != "void")
+            .collect();
+        assert_eq!(dyes.len(), 16, "the fire's dye colours: {dyes:?}");
+
+        let mut got: Vec<&str> = Vec::new();
+        for name in &chalks {
+            let id = format!("occultism:{name}");
+            let colour = chalk_color(&id)
+                .unwrap_or_else(|| panic!("{id} has no colour in runtime::chalk_color"));
+            got.push(colour);
+        }
+        got.sort_unstable();
+        dyes.sort_unstable();
+        assert_eq!(
+            got, dyes,
+            "the 16 carried chalks must map one-to-one onto the fire's 16 dye colours"
+        );
+        // The one chalk whose id does not name its colour, and a non-chalk item.
+        assert_eq!(chalk_color("occultism:chalk_gold"), Some("yellow"));
+        assert_eq!(chalk_color("minecraft:bone_meal"), None);
+    }
+
     #[test]
     fn fire_target_stays_on_a_replaceable_block() {
         assert_eq!(fire_target([10, 64, -3], [0, 1, 0], true), [10, 64, -3]);

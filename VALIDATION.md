@@ -731,3 +731,41 @@ smelting recipes and their in-game proof. Published version stays 0.2.16.
 | log gate | `check-e2e-logs.py occultism-e2e --strict` | **105 logs, 105 ok**, 0 missing-exit, 0 bad-exit |
 
 Skills: superpowers/using-superpowers,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Slice 18 (0.2.18) — all 16 chalk recolours in game
+
+Pin `0a875da`. **Harness/coverage-only slice**: the package differs from 0.2.17
+only in its version string and the two packed doc paragraphs (README + manifest
+description), both edited before the final build; the `runtime::chalk_color`
+rule and the data are unchanged. The deliverable is the in-game evidence that
+all 16 carried chalks set their declared `color` on `occultism:spirit_fire`
+(0.2.2's phases G/I proved only gold and red). The 16 ids and their colours were
+enumerated from the package's own item declarations and the fire block's own
+`color` enum — the brief's prose omits `chalk_black`; the artefact wins. Every
+compile/test step ran through `build-slot.sh run --job W1-occultism --port
+ports/occultism --step <…>` (**forwarded to AdLf-PC**, no `BUILD_LOCAL=1`, no
+`--target-dir`, no private cache). The game legs stayed local on that port's
+slot with `E2E_TMP` from `launcher-game.sh env`; nothing wrote under `/tmp`.
+
+| step | command | result |
+|---|---|---|
+| unit (coverage test) | `cargo test --offline` | **84 passed, 0 failed** — `sdk-test.log`, `sdk-test-0.2.18.txt` |
+| lints | `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings — `sdk-clippy-0.2.18.log` |
+| format | `cargo fmt --check` | exit 0 — `sdk-fmt-0.2.18.log` |
+| build 1 + 2 | `rm -f Cargo.lock && cargo horizon-mod build` twice, `cmp` | **`CMP_RC=0` REPRODUCIBLE** — `sdk-build-0.2.18.log`, `sdk-build-second-0.2.18.log` |
+| package | `sha256sum`, `stat`, `unzip -Z1` | **329,484 B**, `ffe7525a58a02bf926528f7142fe3067246a73124264106784791d7264c644ae`, **668 entries**, no packed `Cargo.lock`, 0.2.18 |
+| tree match | `verify-sdk-package.py` | **`package matches the tree`** (README + manifest edited before the final build) — `sdk-gate-final-0.2.18.txt` |
+| check | `cargo horizon-mod check occultism.hmod` | `occultism 0.2.18 (native-mod, …/0a875da…/e59da90…, for 26.3)` — `sdk-check-0.2.18.log` |
+| fits (pin) | `--build 0a875da91dbb…` | **`0a875da  made for`** — `sdk-fits-0.2.18.log` |
+| fits (other) | `--build 0b14f8acfd97…` | **`0b14f8a  fits`** — `sdk-fits-next-0.2.18.log` |
+| gate | `verify-sdk-package.py occultism` | **1/1** (84 tests, 0 warnings, package = tree, R9, no lock), skills gate PASS |
+| game build | `launcher-game.sh build occultism` (the stale 0.2.17 `native-*` tag removed first) | **`Compiling occultism (1 of 1)`**, tag `native-0a875da-9e2f89628e8a`, manifest 0.2.18 — `launcher-build-0.2.18.log` |
+| in game (family) | `CHALK_COLOURS_ONLY=1` | **PASS + EXIT:0** — 16 chalk lines + bone-meal differential — `e2e-chalk-colours-0.2.18.log`, observed lines in `chalk-colours-0.2.18-observed.txt` |
+| fail-capability | `SELFTEST=chalk-colours` | **FAIL + EXIT:1** (`chalk_white left the fire colour 'white', expected 'red'`) — `e2e-selftest-chalk-colours-0.2.18.log` |
+| in game (control) | no-package game | **FAIL + EXIT:1** (`never placed white … minecraft:air`) — `e2e-control-chalk-colours-0.2.18.log` |
+| log gate | `check-e2e-logs.py occultism-e2e --strict` | **108 logs, 108 ok**, 0 missing-exit, 0 bad-exit (the original 105 + these 3) |
+
+Every leg above ran on the final 329,484 B artifact / tree. `E2E_TMP`
+(`~/.cache/horizon-e2e/scratch`) was used throughout; no leg wrote under `/tmp`.
+
+Skills: superpowers/using-superpowers,brainstorming,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
