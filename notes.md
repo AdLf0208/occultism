@@ -64,6 +64,11 @@ surfaces recorded in `REPIN-AUDIT.md` (see the recut section at the end).
 targets, camouflage loot, the `occultism:otherworld_logs` tag (unblocking the
 27th spirit-fire rule), and the jar's `tree_otherworld_natural` worldgen trio:
 a fresh Overworld grows the tree in stronghold-biased biomes (§"Slice 19").
+**0.2.21 (2026-12-13):** the stable simulated counterpart — the
+`otherworld_sapling` block on the short-grass template with its loot table,
+the simulated leaves table's restored fortune-sapling branch, and the jar's
+`tree_otherworld` worldgen trio (with the placed-chain fix from the start): a
+fresh Overworld grows the simulated tree (§"Slice 20").
 
 ## Class + tier and the approach
 
@@ -4660,3 +4665,134 @@ the shears-break sapling drop asserted on the simulated leaves, and a
 and finishes the wood family except the stripped/wood axe-strip behaviour.
 The familiar-slot slice stays blocked per the table above; re-check it at
 every new pin before other work.
+
+## Slice 20 (0.2.21, 2026-12-13) — the simulated otherworld sapling + tree
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Class **content**, tier **deep**
+(ledger row 350). Licence **MIT** (rank 0), ours on `main` → an
+`Update occultism 0.2.21` publication (orchestrator appends it; this slice
+does not publish). **Gap line it comes from:** Slice 19's `### Next slice`
+above. Gate evidence: `ports/_shared/evidence/occultism-simulatedtrees/gate/`
+(`jar-simulated-list.log`, `jar-simulated-contents.log`,
+`jar-sapling-detail.log`, `pin-sapling-growth.log`, `gate-verdict.log`).
+
+### Gate first (measured before any edit)
+
+Jar semantics (artefact, Occultism 1.225.0):
+
+- `otherworld_sapling`: plain-variant blockstate → `occultism:block/otherworld_sapling`
+  (block/cross, the texture the natural sapling's uncovered variant already
+  uses), item model `item/generated`, lang "Otherworld Sapling", loot 1×
+  itself under `survives_explosion`. Tags in the jar:
+  `occultism:saplings/otherworld` = [simulated, natural], referenced by
+  `minecraft:saplings` — not carried (the natural sapling's tags were never
+  carried either; recorded deviation, same as 0.2.20's precedent).
+- `otherworld_leaves` loot pool 1 is one `alternatives` entry: shears or
+  silk-touch take the leaves itself (first child); a non-shears break rolls
+  `survives_explosion` + `table_bonus` fortune
+  ([0.05, 0.0625, 0.083333336, 0.1]) for `occultism:otherworld_sapling`.
+  Pool 2 (inverted shears/silk) is the stick pool. **The brief's shorthand
+  "shears-break sapling drop" is corrected by the artefact**: shears never
+  drop the sapling in the jar; the e2e asserts both branches as written
+  (shears → itself exactly; fortune-III loop → parsed sapling total > 0, no
+  leaves).
+- `tree_otherworld`: `minecraft:tree`, straight trunk 4+2, blob foliage 3/2,
+  providers exactly `otherworld_log{axis=y}` +
+  `otherworld_leaves{distance=7,persistent=false,waterlogged=false}`; placed
+  carries **only** the `would_survive` predicate
+  `otherworld_sapling[stage=0]`; `add_tree_otherworld` adds it at
+  `vegetal_decoration` to `#minecraft:stronghold_biased_to`.
+- Pin surfaces: block-carry on `minecraft:short_grass` (the natural sapling's
+  in-game precedent, minus `uncovered`); loot `alternatives`/`table_bonus`
+  children (vanilla oak-leaves shape, natural pool-3 precedent in game);
+  worldgen data-file route (0.2.20 in game). Placed-sapling growth
+  (stage → tree) has no pin surface (`blocked(no-sapling-growth-surface)`,
+  content docs expose only `random_ticks` on a template): the sapling is
+  carried inert like the natural one — a recorded deviation, not a bump
+  blocker. Familiar-slot rows stand unchanged, not retried.
+
+### What landed
+
+- **The sapling block + item**: `occultism/horizon/block/otherworld_sapling.json`
+  on `minecraft:short_grass` with the natural sapling's properties/shapes and
+  no declared states; jar blockstate + item model carried (the block model
+  and texture already shipped); lang block+item keys; its loot table in the
+  26.3 dialect; creative-tab row. Package counts move to 57 blocks / 126
+  giveable ids.
+- **The fortune branch restored**: `otherworld_leaves.json` pool 1 is now the
+  jar's `alternatives` pair (shears/silk → itself; fortune → the simulated
+  sapling), closing Slice 19's recorded deviation row.
+- **Worldgen trio**: `tree_otherworld` configured (26.3-flattened, simulated
+  providers), placed with the `trees_plains` chain **from the start**
+  (`in_square` + `heightmap OCEAN_FLOOR` + predicate + `biome`; the jar
+  `stage=0` dropped as in 0.2.20), and `add_tree_otherworld` byte-shaped like
+  the jar's. No rediscovery of the predicate-only defect was needed.
+
+### Deviations (deliberate, and why)
+
+| Area | Upstream | This port |
+|---|---|---|
+| placed-sapling growth | `SaplingBlock` stage advances and grows `tree_otherworld` | no growth (short_grass class, mirror of the natural sapling deviation); `blocked(no-sapling-growth-surface)` |
+| placed predicate state | `otherworld_sapling[stage=0]` | plain default-state string (the carried sapling declares no `stage`) |
+| dirt under trunk | `simple_state_provider` dirt | `minecraft:soil_beneath_tree` (26.3 vanilla oak's form, as 0.2.20) |
+| saplings tags | `occultism:saplings/otherworld` + `minecraft:saplings` references | not carried (the natural sapling's tags likewise; Slice 19 precedent) |
+| shears sapling shorthand | brief said "shears-break sapling drop" | jar wins: shears drop the leaves itself (pool-1 first child); the sapling is the fortune child — asserted both ways in game |
+
+### Parity coverage (0.2.21)
+
+| family | state |
+|---|---|
+| `otherworld_sapling` block/item/loot | **tested** — AE (placed on dirt at its plain state, hand break exactly 1 of itself); AA sweep in the full run (126 ids / 57 blocks) |
+| simulated leaves fortune branch | **tested** — AE (shears exactly itself with 0 saplings; fortune-III loop over 64 parsed breaks: 3 saplings / 0 leaves standalone, 8 / 0 in the sweep; `SIMULATED_SELFTEST=1` flips the shears expectation to the sapling and fails EXIT:1) |
+| vanilla differential | **tested** — AE (oak leaves under shears exactly `minecraft:oak_leaves`, 0 occultism saplings) |
+| generated simulated tree | **tested** — AE worldgen (`find-block occultism:otherworld_log` parsed count **90** within 48 at 7000,7000, first spot, both runs) |
+| natural trees + loot + full sweep | **tested** — NATURAL_ONLY PASS + EXIT:0, LOOT_ONLY PASS + EXIT:0, full A..AE sweep PASS + EXIT:0 (attempt 1 kept: AE read air at x=208 after AD's Overworld leg left the End chunk unloaded — fixed by returning to the arena before AE's first setblock); `NATURAL_SELFTEST=1` FAIL + EXIT:1, `SELFTEST=1` FAIL + EXIT:1, no-package control FAIL + EXIT:1 |
+| familiar slots / ring | unchanged: `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)`, `blocked(no-familiar-ring-item-carried)` — not retried |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+| stripped logs/woods (axe-strip) | not carried — the wood family's last named gap |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Ladder (0.2.21)
+
+Package `occultism.hmod` **350,464 B**, SHA-256
+`4adc0c8afbe2a5adc64101845639b7ec1ee5a5f01d3ce2274423b8322c0d3157`, 703
+entries, declares 0.2.21 at `11cd443`. Unit red 86 passed / 4 failed
+(`sdk-test-red.log`, forwarded) → green **90 passed**; clippy and fmt
+forwarded exit 0; package build ×2 forwarded byte-identical; `check` and
+`fits` (11cd443 made for) forwarded exit 0; `verify-sdk-package.py` 1/1
+(703 entries, package = tree). Launcher build: forwarded step `build`
+`LAUNCHER_EXIT:127` (the naturaltrees precedent, logged), then scoped-local
+`LAUNCHER_EXIT:0` (tag `native-11cd443-72564791f801`). E2E forwarded attempt
+`EXIT:2` (no exported game on the remote — precedent, logged), then
+scoped-local legs: SIMULATED_ONLY, NATURAL_ONLY, LOOT_ONLY and the full
+A..AE sweep PASS + `EXIT:0`; `SIMULATED_SELFTEST=1`, `NATURAL_SELFTEST=1`,
+`SELFTEST=1` and the no-package control FAIL + `EXIT:1`. Attempt logs kept
+in `ports/_shared/evidence/occultism-simulatedtrees/` (two EXIT:127 harness
+path attempts, one forwarded EXIT:2, sweep attempt 1). Vision: none — no
+screenshot taken, no visual claim.
+
+### Next slice
+
+**The stripped otherwood family** (the wood family's last named gap, Slice 20
+coverage row above and Slice 19's "finishes the wood family except the
+stripped/wood axe-strip behaviour"): carry `stripped_otherworld_log`,
+`stripped_otherworld_wood` and the natural stripped log with their jar loot
+tables, models and the `stripped_otherworld_wood` crafting grid (4 stripped
+logs), and gate the axe-strip transformation (axe use on
+`otherworld_log`/`otherworld_log_natural` → stripped counterpart) against the
+pin's strip surface first. In-game assertion: place `otherworld_log`, strip
+it with an axe in survival and read back the exact stripped state, break it
+for exactly 1 stripped log, craft 4 stripped logs into 1
+`stripped_otherworld_wood` at a real table with every ingredient consumed,
+with a vanilla oak-log strip (→ `minecraft:stripped_oak_log`, never the
+occultism id) as the differential and a `SELFTEST` flip ending `EXIT:1`. It
+fits tier `deep` beside the carried wood pair, needs no new surface beyond
+the gated strip route, and closes the otherwood family. The familiar-slot
+slice stays `blocked(no-mod-slot-registration)` /
+`blocked(no-mod-slot-equip-surface)` /
+`blocked(no-mod-slot-readback-surface)`; re-check it at every new pin before
+other work.

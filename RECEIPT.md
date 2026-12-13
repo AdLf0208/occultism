@@ -1,11 +1,11 @@
-# Package receipt — occultism 0.2.20
+# Package receipt — occultism 0.2.21
 
 | field | value |
 |---|---|
-| version | `0.2.20` |
+| version | `0.2.21` |
 | file | `occultism.hmod` |
-| bytes | 346,634 |
-| sha256 | `8a94a115c3dae15fac4cd42462b3c86f8c39c2a16f274e3dc32cc9b00c3e3f94` |
+| bytes | 350,464 |
+| sha256 | `4adc0c8afbe2a5adc64101845639b7ec1ee5a5f01d3ce2274423b8322c0d3157` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` |

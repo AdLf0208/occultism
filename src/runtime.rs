@@ -4142,9 +4142,8 @@ mod tests {
         // shapes the loader drops), and the camouflage branches — covered
         // (uncovered=false) drops the oak item, uncovered drops the otherwood
         // item. The simulated leaves table's fortune-sapling child names
-        // `occultism:otherworld_sapling`, which this port does not carry, so
-        // that one branch is omitted (the recorded deviation, mirroring the
-        // natural sapling's own table deviation in 0.2.4).
+        // `occultism:otherworld_sapling`; that branch is restored by its own
+        // test below (0.2.21) once the simulated sapling is carried.
         let log_natural = content("occultism/loot_table/blocks/otherworld_log_natural.json");
         for needle in [
             "\"minecraft:block_state_property\"",
@@ -4191,8 +4190,8 @@ mod tests {
             );
         }
         assert!(
-            !leaves.contains("otherworld_sapling\""),
-            "the simulated leaves table must not name the uncarried simulated sapling: {leaves}"
+            leaves.contains("\"name\": \"occultism:otherworld_sapling\""),
+            "the simulated leaves table lost the fortune-sapling branch: {leaves}"
         );
         for (name, _, _) in OTHERWOOD {
             let text = content(&format!("occultism/loot_table/blocks/{name}.json"));
@@ -4284,6 +4283,195 @@ mod tests {
             assert!(
                 modifier.contains(needle),
                 "the biome modifier lost {needle}: {modifier}"
+            );
+        }
+    }
+
+    // ---- the simulated otherworld sapling + tree (0.2.21) ------------------
+    //
+    // The jar's stable counterpart of `otherworld_sapling_natural`: the same
+    // short_grass carry without the `uncovered` state, its own loot table, the
+    // `tree_otherworld` configured feature placing the simulated log/leaves,
+    // and the simulated leaves table's fortune-sapling branch restored.
+
+    #[test]
+    fn the_simulated_otherworld_sapling_copies_the_short_grass_template() {
+        // Declaration: the natural sapling's file minus its state properties
+        // (the simulated sapling carries no `uncovered`; upstream it is a
+        // plain SaplingBlock, here the short_grass class exactly like the
+        // natural one's recorded no-growth deviation).
+        let text = content("occultism/horizon/block/otherworld_sapling.json");
+        for needle in [
+            "\"template\": \"minecraft:short_grass\"",
+            "\"sounds\": \"minecraft:short_grass\"",
+            "\"requires_tool\": false",
+        ] {
+            assert!(
+                text.contains(needle),
+                "the simulated sapling does not copy the short_grass template ({needle}): {text}"
+            );
+        }
+        assert!(
+            !text.contains("\"uncovered\"") && !text.contains("\"stage\""),
+            "the simulated sapling carries a state it does not have: {text}"
+        );
+        // The jar blockstate + models + texture the declaration renders
+        // through (the block model already ships for the natural sapling's
+        // uncovered variant; the blockstate and item model are this slice's).
+        let blockstate = asset_text("blockstates/otherworld_sapling.json");
+        assert!(
+            blockstate.contains("\"model\": \"occultism:block/otherworld_sapling\""),
+            "the simulated sapling has no jar blockstate: {blockstate}"
+        );
+        let block_model = asset_text("models/block/otherworld_sapling.json");
+        assert!(
+            block_model.contains("\"parent\": \"block/cross\"")
+                && block_model.contains("\"cross\": \"occultism:block/otherworld_sapling\""),
+            "the simulated sapling block model lost its jar shape: {block_model}"
+        );
+        let item_model = asset_text("models/item/otherworld_sapling.json");
+        assert!(
+            item_model.contains("\"parent\": \"item/generated\"")
+                && item_model.contains("\"layer0\": \"occultism:block/otherworld_sapling\""),
+            "the simulated sapling item model lost its jar shape: {item_model}"
+        );
+        assert!(
+            asset("textures/block/otherworld_sapling.png").len() > 100,
+            "the simulated sapling texture is missing or empty"
+        );
+        let lang = asset_text("lang/en_us.json");
+        assert!(
+            lang.contains("\"block.occultism.otherworld_sapling\": \"Otherworld Sapling\"")
+                && lang.contains("\"item.occultism.otherworld_sapling\": \"Otherworld Sapling\""),
+            "the simulated sapling lost its jar names"
+        );
+        // Its loot table: one of itself under survives_explosion, in the 26.3
+        // dialect (singular typed condition, no legacy shapes).
+        let loot = content("occultism/loot_table/blocks/otherworld_sapling.json");
+        for needle in [
+            "\"name\": \"occultism:otherworld_sapling\"",
+            "\"type\": \"minecraft:survives_explosion\"",
+        ] {
+            assert!(
+                loot.contains(needle),
+                "the simulated sapling loot lost {needle}: {loot}"
+            );
+        }
+        for legacy in ["\"conditions\":", "\"functions\":", "\"function\":"] {
+            assert!(
+                !loot.contains(legacy),
+                "the simulated sapling loot uses the 1.21.1 {legacy} shape: {loot}"
+            );
+        }
+        // The creative tab (the all-id sweep asserts tab equality in game).
+        let tab = content("occultism/horizon/creative_tab/spirit_fire.json");
+        assert!(
+            tab.contains("\"occultism:otherworld_sapling\""),
+            "the tab does not list occultism:otherworld_sapling"
+        );
+    }
+
+    #[test]
+    fn the_simulated_leaves_loot_restores_the_jars_fortune_sapling_branch() {
+        // The jar pool 1 is one `alternatives` entry: shears/silk-touch take
+        // the leaves itself (the first child), and a non-shears break rolls
+        // survives_explosion + table_bonus fortune (0.05 at level 0) for the
+        // simulated sapling. Pool 2 (inverted shears/silk) is the stick pool.
+        // Shears therefore never drop the sapling in the jar - the branch the
+        // 0.2.20 slice omitted is the fortune child, restored here.
+        let leaves = content("occultism/loot_table/blocks/otherworld_leaves.json");
+        for needle in [
+            "\"type\": \"minecraft:alternatives\"",
+            "\"name\": \"occultism:otherworld_leaves\"",
+            "\"name\": \"occultism:otherworld_sapling\"",
+            "\"type\": \"minecraft:table_bonus\"",
+            "\"enchantment\": \"minecraft:fortune\"",
+            "0.05",
+            "\"type\": \"minecraft:survives_explosion\"",
+            "\"name\": \"minecraft:stick\"",
+            "\"modifier\"",
+        ] {
+            assert!(
+                leaves.contains(needle),
+                "the simulated leaves loot lost {needle}: {leaves}"
+            );
+        }
+        for legacy in ["\"conditions\":", "\"functions\":", "\"function\":"] {
+            assert!(
+                !leaves.contains(legacy),
+                "the simulated leaves loot uses the 1.21.1 {legacy} shape: {leaves}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_simulated_tree_worldgen_is_the_jars_shape_with_the_trees_plains_chain() {
+        // The jar trio flattened to 26.3 like the natural sibling, with the
+        // placed-chain fix applied from the start (the 0.2.20 measurement:
+        // a predicate-only chain can never match at the world-bottom
+        // decoration origin). The predicate names the sapling by its default
+        // state string; the jar's `stage=0` has no referent here.
+        let configured = content("occultism/worldgen/feature/tree_otherworld.json");
+        for needle in [
+            "\"type\": \"minecraft:tree\"",
+            "\"below_trunk_provider\": \"minecraft:soil_beneath_tree\"",
+            "\"minecraft:blob_foliage_placer\"",
+            "\"height\": 3",
+            "\"radius\": 2",
+            "\"id\": \"occultism:otherworld_leaves\"",
+            "\"distance\": \"7\"",
+            "\"persistent\": \"false\"",
+            "\"waterlogged\": \"false\"",
+            "\"minecraft:two_layers_feature_size\"",
+            "\"limit\": 1",
+            "\"lower_size\": 0",
+            "\"upper_size\": 1",
+            "\"minecraft:straight_trunk_placer\"",
+            "\"base_height\": 4",
+            "\"height_rand_a\": 2",
+            "\"height_rand_b\": 0",
+            "\"id\": \"occultism:otherworld_log\"",
+            "\"axis\": \"y\"",
+        ] {
+            assert!(
+                configured.contains(needle),
+                "the simulated configured feature lost {needle}: {configured}"
+            );
+        }
+        assert!(
+            !configured.contains("\"config\"") && !configured.contains("\"uncovered\""),
+            "the simulated configured feature carries the 1.21.1 wrapper or a natural state: {configured}"
+        );
+        let placed = content("occultism/worldgen/placed_feature/tree_otherworld.json");
+        for needle in [
+            "\"feature\": \"occultism:tree_otherworld\"",
+            "\"type\": \"minecraft:in_square\"",
+            "\"type\": \"minecraft:heightmap\"",
+            "\"heightmap\": \"OCEAN_FLOOR\"",
+            "\"type\": \"minecraft:block_predicate_filter\"",
+            "\"type\": \"minecraft:would_survive\"",
+            "\"state\": \"occultism:otherworld_sapling\"",
+            "\"type\": \"minecraft:biome\"",
+        ] {
+            assert!(
+                placed.contains(needle),
+                "the simulated placed feature lost {needle}: {placed}"
+            );
+        }
+        assert!(
+            !placed.contains("stage"),
+            "the simulated placed predicate names a stage property the carried sapling does not have: {placed}"
+        );
+        let modifier = content("occultism/neoforge/biome_modifier/add_tree_otherworld.json");
+        for needle in [
+            "\"type\": \"neoforge:add_features\"",
+            "\"biomes\": \"#minecraft:stronghold_biased_to\"",
+            "\"features\": \"occultism:tree_otherworld\"",
+            "\"step\": \"vegetal_decoration\"",
+        ] {
+            assert!(
+                modifier.contains(needle),
+                "the simulated biome modifier lost {needle}: {modifier}"
             );
         }
     }
