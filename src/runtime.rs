@@ -3988,4 +3988,303 @@ mod tests {
             }
         }
     }
+
+    // ---- the otherworld natural trees (0.2.20) ---------------------------
+
+    /// The natural/simulated otherwood pair and their reveal targets: the jar's
+    /// `OtherworldLogNaturalBlock`/`OtherworldLeavesNaturalBlock` (oak templates
+    /// plus `uncovered`, default `false` — the camouflage state the tree feature
+    /// places) and the simulated `otherworld_log`/`otherworld_leaves` their loot
+    /// tables drop when uncovered. `(name, template, has_uncovered)`
+    const OTHERWOOD: [(&str, &str, bool); 4] = [
+        ("otherworld_log_natural", "minecraft:oak_log", true),
+        ("otherworld_leaves_natural", "minecraft:oak_leaves", true),
+        ("otherworld_log", "minecraft:oak_log", false),
+        ("otherworld_leaves", "minecraft:oak_leaves", false),
+    ];
+
+    #[test]
+    fn the_natural_otherwood_blocks_copy_the_oak_templates_with_uncovered() {
+        // Upstream: the natural pair extend RotatedPillarBlock/LeavesBlock with
+        // an `uncovered` boolean defaulting to false (the covered oak look);
+        // the simulated pair are the plain pillar/leaves blocks. Strengths are
+        // the templates' own (log 2.0 wood, leaves 0.2 grass) and neither pair
+        // is correct-tool gated, so no `requires_tool` is declared.
+        for (name, template, natural) in OTHERWOOD {
+            let text = content(&format!("occultism/horizon/block/{name}.json"));
+            assert!(
+                text.contains(&format!("\"template\": \"{template}\"")),
+                "{name} does not copy {template}: {text}"
+            );
+            if natural {
+                assert!(
+                    text.contains("\"uncovered\"") && text.contains("\"boolean\""),
+                    "{name} declares no uncovered boolean: {text}"
+                );
+                assert!(
+                    text.contains("\"default_state\"") && text.contains("\"uncovered\": \"false\""),
+                    "{name} does not default to the covered (oak) state: {text}"
+                );
+            } else {
+                assert!(
+                    !text.contains("\"uncovered\""),
+                    "{name} is the simulated block and carries no uncovered state: {text}"
+                );
+            }
+            // The jar blockstate + models the declarations render through.
+            let blockstate = asset_text(&format!("blockstates/{name}.json"));
+            assert!(
+                blockstate.contains("variants") || blockstate.contains("multipart"),
+                "{name} has no jar blockstate: {blockstate}"
+            );
+        }
+        // The simulated pair's block models/textures (the natural pair's
+        // uncovered=true variants name them) and the natural pair's item models
+        // (vanilla oak parents, the jar's camouflage item look).
+        for model in ["otherworld_log", "otherworld_leaves"] {
+            let text = asset_text(&format!("models/block/{model}.json"));
+            assert!(
+                text.contains("occultism:block/otherworld_"),
+                "{model} block model does not use the otherwood textures: {text}"
+            );
+        }
+        for texture in [
+            "textures/block/otherworld_log.png",
+            "textures/block/otherworld_log_top.png",
+            "textures/block/otherworld_leaves.png",
+        ] {
+            assert!(
+                asset(texture).len() > 100,
+                "texture {texture} is missing or empty"
+            );
+        }
+        for (item, parent) in [
+            ("otherworld_log_natural", "block/oak_log"),
+            ("otherworld_leaves_natural", "block/oak_leaves"),
+            ("otherworld_log", "occultism:block/otherworld_log"),
+            ("otherworld_leaves", "occultism:block/otherworld_leaves"),
+        ] {
+            let text = asset_text(&format!("models/item/{item}.json"));
+            assert!(
+                text.contains(&format!("\"{parent}\"")),
+                "item {item} does not parent {parent}: {text}"
+            );
+        }
+        // The simulated names (the natural pair wears the vanilla oak names in
+        // the jar, via its description-id override; the port declares no lang
+        // key for them, exactly as the jar ships none).
+        let lang = asset_text("lang/en_us.json");
+        assert!(
+            lang.contains("\"block.occultism.otherworld_log\": \"Otherworld Log\""),
+            "the simulated log lost its jar name"
+        );
+        assert!(
+            lang.contains("\"block.occultism.otherworld_leaves\": \"Otherworld Leaves\""),
+            "the simulated leaves lost their jar name"
+        );
+        assert!(
+            !lang.contains("otherworld_log_natural"),
+            "the natural log must wear the oak name, not its own lang key"
+        );
+        // The logs tag the spirit-fire ashes rule reads, the tool tags and the
+        // creative tab (the all-id sweep asserts tab equality in game).
+        assert_eq!(
+            tag_values("occultism/tags/item/otherworld_logs"),
+            vec![
+                "occultism:otherworld_log".to_owned(),
+                "occultism:otherworld_log_natural".to_owned()
+            ]
+        );
+        for (tag, members) in [
+            (
+                "minecraft/tags/block/mineable/axe",
+                [
+                    "occultism:otherworld_log",
+                    "occultism:otherworld_log_natural",
+                ],
+            ),
+            (
+                "minecraft/tags/block/mineable/hoe",
+                [
+                    "occultism:otherworld_leaves",
+                    "occultism:otherworld_leaves_natural",
+                ],
+            ),
+            (
+                "minecraft/tags/block/leaves",
+                [
+                    "occultism:otherworld_leaves",
+                    "occultism:otherworld_leaves_natural",
+                ],
+            ),
+        ] {
+            let values = tag_values(tag);
+            for member in members {
+                assert!(
+                    values.iter().any(|v| v == member),
+                    "{tag} does not carry {member}: {values:?}"
+                );
+            }
+        }
+        let tab = content("occultism/horizon/creative_tab/spirit_fire.json");
+        for (name, _, _) in OTHERWOOD {
+            assert!(
+                tab.contains(&format!("\"occultism:{name}\"")),
+                "the tab does not list occultism:{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_otherwood_block_has_a_26_3_loot_table_with_the_jars_branches() {
+        // The jar tables in the 26.3 dialect: singular typed `condition`
+        // objects, `modifier` lists (never the 1.21.1 `conditions`/`functions`
+        // shapes the loader drops), and the camouflage branches — covered
+        // (uncovered=false) drops the oak item, uncovered drops the otherwood
+        // item. The simulated leaves table's fortune-sapling child names
+        // `occultism:otherworld_sapling`, which this port does not carry, so
+        // that one branch is omitted (the recorded deviation, mirroring the
+        // natural sapling's own table deviation in 0.2.4).
+        let log_natural = content("occultism/loot_table/blocks/otherworld_log_natural.json");
+        for needle in [
+            "\"minecraft:block_state_property\"",
+            "\"uncovered\": \"true\"",
+            "\"name\": \"occultism:otherworld_log\"",
+            "\"name\": \"minecraft:oak_log\"",
+        ] {
+            assert!(
+                log_natural.contains(needle),
+                "otherworld_log_natural loot lost {needle}: {log_natural}"
+            );
+        }
+        let leaves_natural = content("occultism/loot_table/blocks/otherworld_leaves_natural.json");
+        for needle in [
+            "\"name\": \"occultism:otherworld_leaves_natural\"",
+            "\"name\": \"minecraft:oak_leaves\"",
+            "\"name\": \"occultism:otherworld_sapling_natural\"",
+            "\"name\": \"minecraft:oak_sapling\"",
+            "\"name\": \"minecraft:stick\"",
+            "\"uncovered\": \"true\"",
+            "\"uncovered\": \"false\"",
+            "\"minecraft:table_bonus\"",
+            "\"modifier\"",
+            "\"minecraft:set_count\"",
+        ] {
+            assert!(
+                leaves_natural.contains(needle),
+                "otherworld_leaves_natural loot lost {needle}: {leaves_natural}"
+            );
+        }
+        let log = content("occultism/loot_table/blocks/otherworld_log.json");
+        assert!(
+            log.contains("\"name\": \"occultism:otherworld_log\""),
+            "the simulated log does not drop itself: {log}"
+        );
+        let leaves = content("occultism/loot_table/blocks/otherworld_leaves.json");
+        for needle in [
+            "\"name\": \"occultism:otherworld_leaves\"",
+            "\"name\": \"minecraft:stick\"",
+        ] {
+            assert!(
+                leaves.contains(needle),
+                "otherworld_leaves loot lost {needle}: {leaves}"
+            );
+        }
+        assert!(
+            !leaves.contains("otherworld_sapling\""),
+            "the simulated leaves table must not name the uncarried simulated sapling: {leaves}"
+        );
+        for (name, _, _) in OTHERWOOD {
+            let text = content(&format!("occultism/loot_table/blocks/{name}.json"));
+            for legacy in ["\"conditions\":", "\"functions\":", "\"function\":"] {
+                assert!(
+                    !text.contains(legacy),
+                    "{name}'s loot table uses the 1.21.1 {legacy} shape: {text}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_natural_tree_worldgen_is_the_jars_shape_in_the_26_3_dialect() {
+        // The jar trio, flattened to 26.3: the configured tree feature at
+        // `worldgen/feature/` (no `config` wrapper, provider `id`+`properties`
+        // form, the vanilla oak field set), the placed feature, and the
+        // `add_features` biome modifier on `#minecraft:stronghold_biased_to`
+        // at `vegetal_decoration`. The placed predicate names the sapling by
+        // its default state string: the jar's `stage=0` has no referent here
+        // (the carried sapling_natural declares no stage property), and its
+        // default state is uncovered=false. The jar's placed feature carries
+        // ONLY that filter (measured in the jar): at vanilla decoration the
+        // origin is the world bottom, so the predicate tests survival
+        // underground and the feature can never match — the port wraps it in
+        // vanilla `trees_plains`'s placement chain (one implicit attempt per
+        // chunk, kept) so the declared modifier does what it says. Upstream
+        // defect, fixed; see notes.md.
+        let configured = content("occultism/worldgen/feature/tree_otherworld_natural.json");
+        for needle in [
+            "\"type\": \"minecraft:tree\"",
+            "\"below_trunk_provider\": \"minecraft:soil_beneath_tree\"",
+            "\"minecraft:blob_foliage_placer\"",
+            "\"height\": 3",
+            "\"radius\": 2",
+            "\"id\": \"occultism:otherworld_leaves_natural\"",
+            "\"distance\": \"7\"",
+            "\"persistent\": \"false\"",
+            "\"uncovered\": \"false\"",
+            "\"waterlogged\": \"false\"",
+            "\"minecraft:two_layers_feature_size\"",
+            "\"limit\": 1",
+            "\"lower_size\": 0",
+            "\"upper_size\": 1",
+            "\"minecraft:straight_trunk_placer\"",
+            "\"base_height\": 4",
+            "\"height_rand_a\": 2",
+            "\"height_rand_b\": 0",
+            "\"id\": \"occultism:otherworld_log_natural\"",
+            "\"axis\": \"y\"",
+        ] {
+            assert!(
+                configured.contains(needle),
+                "the configured feature lost {needle}: {configured}"
+            );
+        }
+        assert!(
+            !configured.contains("\"config\""),
+            "the configured feature still carries the 1.21.1 config wrapper: {configured}"
+        );
+        let placed = content("occultism/worldgen/placed_feature/tree_otherworld_natural.json");
+        for needle in [
+            "\"feature\": \"occultism:tree_otherworld_natural\"",
+            "\"type\": \"minecraft:in_square\"",
+            "\"type\": \"minecraft:heightmap\"",
+            "\"heightmap\": \"OCEAN_FLOOR\"",
+            "\"type\": \"minecraft:block_predicate_filter\"",
+            "\"type\": \"minecraft:would_survive\"",
+            "\"state\": \"occultism:otherworld_sapling_natural\"",
+            "\"type\": \"minecraft:biome\"",
+        ] {
+            assert!(
+                placed.contains(needle),
+                "the placed feature lost {needle}: {placed}"
+            );
+        }
+        assert!(
+            !placed.contains("stage"),
+            "the placed predicate names a stage property the carried sapling does not have: {placed}"
+        );
+        let modifier =
+            content("occultism/neoforge/biome_modifier/add_tree_otherworld_natural.json");
+        for needle in [
+            "\"type\": \"neoforge:add_features\"",
+            "\"biomes\": \"#minecraft:stronghold_biased_to\"",
+            "\"features\": \"occultism:tree_otherworld_natural\"",
+            "\"step\": \"vegetal_decoration\"",
+        ] {
+            assert!(
+                modifier.contains(needle),
+                "the biome modifier lost {needle}: {modifier}"
+            );
+        }
+    }
 }

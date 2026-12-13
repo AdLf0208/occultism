@@ -1,0 +1,12 @@
+{
+  "template": "minecraft:oak_leaves",
+  "item": true,
+  "state_properties": {
+    "uncovered": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "uncovered": "false"
+  }
+}

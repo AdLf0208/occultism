@@ -59,6 +59,11 @@ retired pin `0a875da` to **`11cd443`** — manifest version and pin only, no Rus
 change (`src/runtime.rs` byte-identical), the whole A..AC sweep re-proven in
 game on the recut bytes, and the repin audit of the ritual/spirit/dimension
 surfaces recorded in `REPIN-AUDIT.md` (see the recut section at the end).
+**0.2.20 (2026-12-13):** the Otherworld natural trees — the camouflaged
+`otherworld_log_natural`/`otherworld_leaves_natural` pair with their simulated
+targets, camouflage loot, the `occultism:otherworld_logs` tag (unblocking the
+27th spirit-fire rule), and the jar's `tree_otherworld_natural` worldgen trio:
+a fresh Overworld grows the tree in stronghold-biased biomes (§"Slice 19").
 
 ## Class + tier and the approach
 
@@ -4371,3 +4376,287 @@ dimension declaration refuses a mod id in game, the fallback candidate is the
 Curios-shaped slot slice (`mod_slot` hooks + `NamedSlotGroup`): register a
 `occultism:familiar` slot group, put the familiar ring in it, and read the slot
 back through the mod-slot readout with a vanilla-endpoint differential.
+
+## Otherworld gate (2026-12-13) — audit-only, no version
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Class **content**, tier **deep**
+(ledger row 350). Licence **MIT** (rank 0), ours on `main`. **No product
+change and no 0.2.20**: the gate below shows the brief's premise — an
+`occultism:otherworld` dimension level — has no referent in the jar, so
+registering one would invent a dimension upstream does not have. The package
+stays byte-identical 0.2.19 (329,569 B,
+`91c21441d90acee53b3c8a8f9b92c19c35af160bc53c7f349f7133b9ec81610b`); the
+0.2.19 legs were re-run green on those bytes (see the slice report
+`var/migration/slice-occultism-otherworld.md`). Gate evidence:
+`ports/_shared/evidence/occultism-otherworld/gate/` (`jar-list.log`,
+`jar-dimension-search.log`, `jar-dimension-counts.log`,
+`upstream-dimension.log`, `otherworld-actual-shape.log`, `third-eye.log`,
+`pin-dimension.log`, `pin-worldgen-feature.log`).
+
+The recut audit (`REPIN-AUDIT.md`) recorded the dimension surface as landed
+generically and left the slice untaken; this gate re-derives both halves
+(jar and pin) per part:
+
+| part | jar (1.225.0, artefact) | pin `11cd443` (re-derived) | verdict |
+|---|---|---|---|
+| dimension id + settings | **absent**: 0 of 5,712 entries under `data/occultism/dimension/` or `dimension_type/`; upstream tag `release/v1.21.1-1.225.0` (`91de0d2a…`) registers no `LevelStem`/`ResourceKey<Level>` | **landed**: `Registrar::register_dimension` (`horizon-mod-vocab/src/parts/dimensions.rs:36`), `DimensionSettings` + `Default` (`world/dimension.rs:92`, `:205`), `LevelDimensionType` | `blocked(no-otherworld-dimension-in-jar)` — no id or settings exist to bind; the Overworld-shaped `Default` would be an invented dimension |
+| entry route / travel | **absent as travel**: no portal to a Level. Entry is walking the Overworld; `entity_wormhole` teleports to vanilla dimensions (`getRespawnDimension`), `dimensional_mineshaft`/`battlefield`/`extractor` are spirit-job machines, not Levels | **landed**: `entity_travel_to_dimension`, `player_changed_dimension` hooks (`hooks/notes.rs:2327`, `:2583`) | `blocked(no-otherworld-travel-route-in-jar)` |
+| generation shape | the real shape is **Overworld** generation, not a dimension generator: `neoforge/biome_modifier/add_tree_otherworld[_natural].json` adds the tree placed features to `#minecraft:stronghold_biased_to` at `vegetal_decoration`; `worldgen/configured_feature/tree_otherworld[_natural].json` builds trees from `otherworld_log[_natural]` + `otherworld_leaves[_natural]` | **landed** for that shape: `BiomeModifiersRegistrar::declare_biome_modifier` with `add_features` (`world/biome_modifier.rs:105`) | `blocked(no-natural-otherworld-tree-blocks-carried)` for the real shape — this port carries only `otherworld_sapling_natural` of the natural family (no natural log/leaves), so the feature cannot be carried whole; the dimension-generator reading stays `blocked(no-otherworld-dimension-in-jar)` |
+| reveal | the experiential half is the **Third Eye** effect/goggles uncovering natural blocks within 10 blocks, client-side (`ThirdEyeEffectRenderer`, `OtherworldUtil.getClientTranslationKey` switches simulated/natural names) | not gated this slice | recorded jar semantics; not a dimension |
+
+So "Otherworld" in the jar is a simulated/natural pair of block identities
+in the Overworld plus a client reveal — not a level a player travels to. The
+earlier notes' shorthand "the Otherworld dimension" (slice 1 gap list) was
+never verified against the jar's data files; the artefact wins over the
+brief and over that shorthand, and no dimension is invented. Cap `kind` and
+registry identity are untouched; nothing is published.
+
+### Coverage update (Otherworld gate)
+
+| family | state |
+|---|---|
+| Otherworld dimension (id/settings/travel/generation as a Level) | `blocked(no-otherworld-dimension-in-jar)` — the jar has no such level; pin `register_dimension`/`DimensionSettings`/travel hooks landed generically but have no jar referent to bind |
+| Otherworld natural trees in the Overworld (biome-modifier shape) | `blocked(no-natural-otherworld-tree-blocks-carried)` — the jar shape is `add_tree_otherworld[_natural]` on `#minecraft:stronghold_biased_to`; carrying it whole needs the natural log/leaves blocks first; recorded as its own candidate slice, not taken here |
+| Third Eye reveal of natural blocks | not ported — client-side uncover within 10 blocks; recorded jar semantics |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+| every shipped family (0.2.19) | **tested** — re-run on the unchanged 0.2.19 bytes this slice (unit/clippy/fmt/build/check/fits plus the in-game sweep, loot leg, SELFTEST and no-package control); see the slice report for the captured `EXIT:` lines |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+### Next slice
+
+**The mod_slot familiar slice** (the recorded fallback, not implemented
+here): register an `occultism:familiar` slot group on the landed generic
+surface (`hook:mod_slot_will_change`, `hook:mod_slot_changed`,
+`type:NamedSlotGroup`, `hook:menu_slot_rules` at `11cd443`; doc example
+literally `` `curios:ring` ``), put the familiar ring in it, and read the
+slot back parsed through the mod-slot readout with a vanilla-endpoint
+differential (an unslotted ring and a wrong-group item refused/inert, a
+`SELFTEST` flip ending `EXIT:1`). It fits tier `deep` beside the existing
+familiar items, needs no ritual surface, and is the candidate the recut
+audit already recorded. The honest Otherworld candidate remains the
+Overworld natural-tree shape in the table above (carry the natural
+log/leaves family, then the `add_features` biome modifiers) — a separate
+slice, gated on those blocks existing first.
+
+## Familiar-slot gate (2026-12-13) — audit-only, no version
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Class **content**, tier **deep**
+(ledger row 350). Licence **MIT** (rank 0), ours on `main`. **No product
+change and no 0.2.20**: the gate re-derived per part shows the brief's
+premise — an `occultism:familiar` slot group registered on the pin — has no
+slot-registration, equip or readback surface to bind to, and the named group
+itself does not exist in the jar. The package stays byte-identical 0.2.19
+(329,569 B,
+`91c21441d90acee53b3c8a8f9b92c19c35af160bc53c7f349f7133b9ec81610b`); the
+0.2.19 legs were re-run on those bytes (see the slice report
+`var/migration/slice-occultism-familiarslot.md`). Gate evidence:
+`ports/_shared/evidence/occultism-familiarslot/gate/` (`jar-list.log`,
+`jar-curios.log`, `upstream-familiar-ring.log`, `pin-modslot-grep.log`,
+`pin-slot-registration.log`, `pin-modstate.log`, `pin-content-slot.log`,
+`pin-game-modslots.log`, `other-ports-modslot.log`). Upstream source was
+read as an authorised analysis aid at tag `release/v1.21.1-1.225.0`
+(`91de0d2a46e05ce315cc5afd292d266d4f46e7ab`); the clone was deleted after
+the findings were recorded here.
+
+### Jar semantics (1.225.0, artefact)
+
+- **The slot is Curios' `ring`, not `occultism:familiar`.** The jar defines
+  four Curios slot types in `data/occultism/curios/slots/`: `ring` (size 1,
+  `render_toggle: true`), `hands` (size 2), `head` (size 1), `belt` (size
+  1); `data/occultism/curios/entities/occultism_player.json` gives the
+  player those slots (`belt`, `hands`, `head`, `ring`, `belt`).
+- **Acceptance is the Curios item tags** in `data/curios/tags/item/`:
+  `ring` = [`occultism:familiar_ring`] only; `hands` =
+  [`storage_remote`, `true_sight_staff`]; `head` = [`otherworld_goggles`];
+  `belt` = [`satchel`, `ender_satchel`]. None of these five items is carried
+  by this port yet (the 71 declared item ids contain no `familiar_ring`).
+- **The ring item** (`OccultismItems.java:111`): `stacksTo(1)` with a
+  `SPIRIT_NAME` component defaulting to not-yet-known. Its `Curio` inner
+  class implements Curios' `ICurio` with no `canEquip` override (acceptance
+  is the tag's job): `curioTick` applies the bound familiar's effects every
+  20 ticks and ticks the familiar; right-clicking a familiar captures it
+  into the ring (`FAMILIAR_DATA` component, `OCCUPIED`, bound spirit name),
+  right-clicking air releases it. Obtainability is the pentacle ritual
+  `craft_familiar_ring` — still `blocked(rituals)`.
+
+### Pin surface at 11cd443 (re-derived per part)
+
+| part | pin surface (measured) | verdict |
+|---|---|---|
+| register the group | **no registrar method exists**. `NamedSlotGroup` (`horizon-mod-vocab/src/item/types.rs:341-352`) is attribute-modifier naming only: "Equipment evaluators only match vanilla group names today, so a named group does not yet make its modifier apply; this is storage, not custom-slot behaviour." Its doc example is `` `curios:ring` `` — and the jar's group is likewise `ring`, so the brief's `occultism:familiar` name has no referent either | `blocked(no-mod-slot-registration)` |
+| equip transaction | **dispatch only**. `Hooks::mod_slot_will_change`/`mod_slot_changed` (`hooks/mod_slot_will_change.rs`, `mod_slot_changed.rs`) say "The mod calls `item::mod_slots::native_mod_slot_will_change` … from its own transaction; **the game does not know these slots**." The game side (`crates/horizon-client/src/game/native_hooks/mod_slot_events.rs`) only forwards to listeners; `ModSlotsServerHost` (`host/mod_slots.rs`) offers only those two dispatch methods. No equip method, no slot storage, no GUI slot — building them is porting the Curios library itself, not a minimal subset of this slice, and the ring's tick/capture/release needs the familiar entities (`blocked(rituals)`) | `blocked(no-mod-slot-equip-surface)` |
+| readback | **absent**. No host getter for mod-slot contents, and `horizon-ctl`'s `inventory` reports hotbar/main/armor/offhand only (`docs/horizon-ctl-commands.md`); there is no mod-slot command. `menu_slot_rules` judges registered menu slots only, not player equipment | `blocked(no-mod-slot-readback-surface)` |
+| the ring item | not carried (see above); carrying it inert, without the slot, its Curio tick and its ritual obtainability, would ship a dead item | `blocked(no-familiar-ring-item-carried)` as a prerequisite of any future slot slice |
+
+So the REPIN-AUDIT row "surface landed" survives only in the narrow sense:
+the two dispatch hooks and the attribute-storage type landed generically at
+`11cd443`. Registration, equip and readback — the three behaviours this
+slice would have proved in game — did not. No group is registered, nothing
+is equipped, and no parsed slot readout exists to assert; the honest
+deliverable is this audit with the 0.2.19 legs kept green. `kind` and
+registry identity are untouched; nothing is published.
+
+### Coverage update (familiar-slot gate)
+
+| family | state |
+|---|---|
+| Curios/mod slots (`ring`/`hands`/`head`/`belt`, familiar ring equip + readback) | `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)` — dispatch hooks + `NamedSlotGroup` attribute storage landed at 11cd443, but slots are mod-owned by design ("the game does not know these slots"); a real slice is the Curios-library port or a future engine slot registry |
+| familiar ring item (carry) | `blocked(no-familiar-ring-item-carried)` — `stacksTo(1)`, `SPIRIT_NAME` component, ritual-obtained; prerequisite data for any slot slice, not carried inert here |
+| Otherworld natural trees in the Overworld | unchanged: `blocked(no-natural-otherworld-tree-blocks-carried)` — its own later slice, not taken here |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+| every shipped family (0.2.19) | **tested** — re-run on the unchanged 0.2.19 bytes this slice (unit/clippy/fmt/build/check/fits plus launcher build and the in-game sweep, loot leg, SELFTEST and no-package control); see the slice report for the captured `EXIT:` lines |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Next slice
+
+**The Otherworld natural-tree slice** (recorded in the Otherworld gate,
+not taken here): carry the natural `otherworld_log`/`otherworld_leaves`
+family (blocks, items, models, loot, tags) that the jar's
+`add_tree_otherworld_natural` configured feature needs, then declare the
+`neoforge/biome_modifier/add_tree_otherworld_natural` `add_features`
+modifier on `#minecraft:stronghold_biased_to` through the landed
+`BiomeModifiersRegistrar`. The in-game assertion: a fresh Overworld world
+grows the natural tree shape (a placed-feature log/leaves signature that
+only that feature produces) with the vanilla stronghold-biased biome set
+as the differential, and a `SELFTEST` flip ending `EXIT:1`. It fits tier
+`deep`, needs no ritual surface, and unblocks the last blocked spirit-fire
+rule's ingredient family. The familiar-slot slice stays blocked per the
+table above until the pin grows a slot registry (registration + equip +
+readback) or the Curios library itself is ported; re-check it at every new
+pin before other work, per the campaign rule for `blocked(...)` rows.
+
+## Slice 19 (0.2.20, 2026-12-13) — the Otherworld natural trees
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Class **content**, tier **deep**
+(ledger row 350). Licence **MIT** (rank 0), ours on `main` → an
+`Update occultism 0.2.20` publication (orchestrator appends it; this slice does
+not publish). **Gap line it comes from:** the familiar-slot gate's
+`### Next slice` above and the Otherworld gate's
+`blocked(no-natural-otherworld-tree-blocks-carried)` row. Gate evidence:
+`ports/_shared/evidence/occultism-naturaltrees/gate/` (`jar-natural-list.log`,
+`jar-natural-contents.log`, `upstream-natural-blocks.log`, `gate-verdict.log`
+with its generation addendum).
+
+### Gate first (measured before any edit)
+
+Jar semantics (artefact + upstream tag `release/v1.21.1-1.225.0`):
+
+- `otherworld_log_natural` / `otherworld_leaves_natural` are the camouflaged
+  pair: oak pillar/leaves plus `uncovered` (default `false`); covered they
+  wear and drop the oak item, uncovered (`true`) they wear and drop the
+  simulated `otherworld_log` / `otherworld_leaves`. Strengths are the oak
+  templates' own (2.0 / 0.2), no correct-tool gate. Their jar description ids
+  are the vanilla oak keys, so the jar ships no natural lang keys.
+- `tree_otherworld_natural` is a `minecraft:tree` configured feature (straight
+  trunk 4+2, blob foliage 3/2, simple dirt) placing exactly those covered
+  states; its placed feature carries **only** a `would_survive` sapling
+  filter; `add_tree_otherworld_natural` adds that placed feature at
+  `vegetal_decoration` to `#minecraft:stronghold_biased_to` (37 biomes in the
+  prepared 26.3 tag, plains/forest/meadow among them). The Third Eye reveal
+  (client-side uncover within 10 blocks) is recorded semantics, not ported
+  here.
+- Pin surfaces, re-derived: block-carry merges template states with declared
+  `state_properties` (the carried `otherworld_sapling_natural` is the in-game
+  precedent for `+uncovered`); the biome-modifier data-file route
+  (`data/<ns>/neoforge/biome_modifier/` + `worldgen/feature/` +
+  `placed_feature/`) applies at content build (the `theurgy` sal-ammoniac
+  precedent, proven in game at this pin); loot `block_state_property` /
+  `match_block` conditions are read by the engine (`items.rs:1642,2325`);
+  `ctl find-block` is the generation oracle. No part blocked.
+
+### What landed
+
+- **Four blocks.** `otherworld_log_natural` on `minecraft:oak_log` and
+  `otherworld_leaves_natural` on `minecraft:oak_leaves`, each with the
+  `uncovered` boolean defaulting `false`, plus the plain simulated pair on the
+  same templates — the natural pair's loot drops the simulated items, so they
+  ship together. Jar blockstates/models/textures carried (MIT); simulated
+  lang names carried, natural pair deliberately has none (jar-faithful).
+- **Loot tables ×4** in the 26.3 dialect (singular typed conditions, `modifier`
+  lists): covered log → `minecraft:oak_log`, uncovered → `occultism:otherworld_log`;
+  leaves shears branches → oak leaves covered / itself uncovered, then the
+  fortune sapling and 2% stick pools.
+- **Tags:** `occultism:otherworld_logs` (the two carried logs of the jar's six),
+  `minecraft:mineable/axe` (logs), `minecraft:mineable/hoe` and
+  `minecraft:leaves` (leaves pair). The logs tag resolves, so the 27th
+  spirit-fire rule loads: an otherworld log in the fire becomes
+  `otherworld_ashes` (recipes readout now 27 rules, 0 skipped).
+- **Worldgen trio:** the configured feature flattened to 26.3 (provider
+  `id`+`properties` form), the placed feature, and
+  `neoforge/biome_modifier/add_tree_otherworld_natural.json` byte-shaped like
+  the jar's.
+
+### Upstream defect fixed: the placed feature can never match
+
+Proved in game before fixing: with the jar's placed feature carried verbatim
+(only the `would_survive` filter), the modifier **is** applied (the content
+root's `biomes.json`/`plains.json` vegetal step carries the placed feature,
+probe scratch preserved in evidence) and `/place feature` grows the tree
+correctly — yet fresh Overworld spots grow **zero** natural trees while
+vanilla oaks grow around them (attempt-2 log, FAIL kept). Root cause in the
+pin's vanilla-faithful decoration: the origin is the world bottom
+(`worldgen/decoration.rs:141`), so a predicate-only chain tests survival
+underground. Vanilla's own bare-filter placed features (`oak`) are in no
+biome list for the same reason; plains uses `trees_plains`'s full chain. The
+port wraps the jar predicate in that chain (`in_square` + `heightmap
+OCEAN_FLOOR` + `biome`), keeping the jar's implicit one attempt per chunk:
+after the fix the first scan spot (5000,5000) holds **43** natural logs
+within 48 blocks. A harness defect of mine rode along and is recorded in the
+gate log: the first scan matched the searched id in the `find-block` echo at
+count 0 (vacuous); the assertion now parses `.count`.
+
+### Deviations (deliberate, and why)
+
+| Area | Upstream | This port |
+|---|---|---|
+| placed feature chain | predicate filter only (can never match, above) | `trees_plains` chain around the same predicate, 1 attempt/chunk kept (the defect fix) |
+| placed predicate state | `otherworld_sapling_natural[stage=0,uncovered=false]` | plain default-state string (the carried sapling declares no `stage`; its default is `uncovered=false`) |
+| dirt under trunk | `simple_state_provider` dirt | `minecraft:soil_beneath_tree` (26.3 vanilla oak's form) |
+| simulated leaves loot | fortune branch drops `occultism:otherworld_sapling` | branch omitted (the simulated sapling is not carried; recorded, mirroring 0.2.4's sapling deviation) |
+| natural names | oak names via code description-id override | no lang keys shipped for the pair (the jar ships none; the override is Java code) |
+| map colour | dynamic per axis (wood / purple) | the oak templates' fixed colour |
+
+### Parity coverage (0.2.20)
+
+| family | state |
+|---|---|
+| natural log/leaves blocks + camouflage loot branches | **tested** — AD (exact default states read back; covered hand → 1 oak log / shears → 1 oak leaves; uncovered → 1 otherworld log / itself; totals exactly 1) |
+| simulated log/leaves + loot | **tested** — AD (place/readback, hand/shears self-drop) |
+| generated natural tree (configured + placed + biome modifier) | **tested** — AD worldgen leg (`find-block` count 43 within 48 at 5000,5000; attempts 1–3 kept as FAIL evidence: vacuous harness, honest zero, stale launcher export) |
+| `/place feature` configured oracle | **tested (probe)** — probe2 log (exact trunk/leaf states at a scanned surface; evidence only, not in the sweep) |
+| 27th spirit-fire rule (`otherworld_ashes`) | **tested** — AD (2 logs → 2 ashes in the fire; vanilla oak log differential stays) |
+| Third Eye reveal toggle | not ported — client-side uncover within 10 blocks; the `uncovered` states are carried, the toggle is not |
+| stripped logs/woods, simulated sapling + simulated tree feature | not carried — axe-strip behaviour and the simulated family are outside this slice (next slice) |
+| familiar slots / ring | unchanged: `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)`, `blocked(no-familiar-ring-item-carried)` |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+| every shipped family (0.2.19 + this slice) | **tested** — full A..AD sweep PASS + EXIT:0, loot leg PASS, SELFTEST and no-package control FAIL as required (see the slice report) |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Next slice
+
+**The simulated otherworld sapling + tree feature** (completes the family this
+slice opened): carry `occultism:otherworld_sapling` (block/item/model/loot on
+the short_grass template, mirroring the natural sapling's declaration) and the
+jar's `tree_otherworld` configured feature + `add_tree_otherworld` modifier —
+its placed feature has the same predicate-only shape fixed here, so it lands
+with the same `trees_plains` chain from the start — and restore the simulated
+leaves loot table's fortune-sapling branch. In-game assertion: a fresh
+Overworld world grows the simulated tree shape (`find-block
+occultism:otherworld_log` > 0 parsed, which only that feature places) with
+the shears-break sapling drop asserted on the simulated leaves, and a
+`SELFTEST` flip ending `EXIT:1`. It fits tier `deep`, needs no new surface,
+and finishes the wood family except the stripped/wood axe-strip behaviour.
+The familiar-slot slice stays blocked per the table above; re-check it at
+every new pin before other work.

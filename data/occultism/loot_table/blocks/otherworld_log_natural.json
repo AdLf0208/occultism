@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:block_state_property",
+                "block": "occultism:otherworld_log_natural",
+                "properties": {
+                  "uncovered": "true"
+                }
+              },
+              "name": "occultism:otherworld_log"
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:oak_log"
+            }
+          ]
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "occultism:blocks/otherworld_log_natural"
+}
