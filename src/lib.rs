@@ -34,9 +34,9 @@ use std::sync::Arc;
 use mod_api::{
     self, BlockEntityPart, BlockEntityTicksEvent, BlockPart, ContentsChangedEvent, CraftingGrid,
     CraftingRecipeHandler, CraftingRecipeValue, EntityTickListenedEvent, EntityTickPostEvent, Flow,
-    Hooks, HostSide, InteractionResult, ItemStack, LootDropsEvent, ModContainer,
+    Hooks, Host, HostSide, InteractionResult, ItemStack, LootDropsEvent, ModContainer,
     RegisterCommandsEvent, Registrar, RegistrationContext, RightClickBlockEvent,
-    RunModCommandEvent, ServerHost, UseItemOnEvent, UseWithoutItemEvent,
+    RunModCommandEvent, ServerHost, ToolModifiedStateEvent, UseItemOnEvent, UseWithoutItemEvent,
 };
 
 /// The serializer the carried `occultism:spirit_fire` files need. The port reads
@@ -111,6 +111,20 @@ impl BlockPart for Bowl {
     }
 }
 
+/// The carried otherwood logs an axe strips, as one Part: the answer names
+/// the stripped counterpart state (axis, and the natural log's uncovered
+/// state, preserved). Attached to the two log blocks only; vanilla oak keeps
+/// the engine's own strip table.
+struct StripLog;
+
+#[mod_api::horizon_part]
+impl BlockPart for StripLog {
+    /// `IBlockExtension.getToolModifiedState` for an axe strip.
+    fn tool_modified_state(&self, host: &dyn Host, event: &mut ToolModifiedStateEvent<'_>) -> Flow {
+        support::tool_modified(host, event)
+    }
+}
+
 #[mod_api::horizon_part]
 impl BlockEntityPart for Bowl {
     /// The bowl's block entity ticks. Upstream's plain bowl has no ticker, but a
@@ -149,6 +163,11 @@ impl Hooks for Mod {
             ])
             .build();
         let _ = r.block_entity_part(&bowls, Bowl);
+        // The axe-strip mappings: one Part on each carried log an axe strips.
+        for id in runtime::STRIP_SOURCES {
+            let key = r.block_key(id);
+            r.block_part(key, StripLog);
+        }
         // The jar's `ItemStackHandler(1)`: one slot, reachable from every side by
         // hoppers both ways. Declaring the container is also what makes the engine
         // spill what a bowl holds when it is broken (`Containers.dropContents`).

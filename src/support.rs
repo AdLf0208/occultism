@@ -22,7 +22,7 @@ use mod_api::{
     ContentsChangedEvent, EntityRef, EntityTickListenedEvent, EntityTickPostEvent, Flow, GameMode,
     Hand, Host, HostBlockStates, HostSide, HostTransaction, Identifier, InteractionResult,
     ItemStack, LevelRef, LootDropsEvent, PlayerRef, RandomSource, Recipe, RightClickBlockEvent,
-    RunModCommandEvent, ServerHost, Text,
+    RunModCommandEvent, ServerHost, Text, ToolAbility, ToolModifiedStateEvent,
 };
 
 use crate::runtime::{
@@ -560,6 +560,28 @@ pub fn bowl_contents_changed(host: &mut dyn ServerHost, event: &mut ContentsChan
 /// A block broke and `event.drops` are what its loot table rolled: a hand-broken
 /// (`data/occultism/loot_modifiers/datura_seed_from_grass.json`, `…_from_tall_grass.json`:
 /// NeoForge's `add_item` global loot modifier, which is this hook).
+/// An axe on one of the carried otherwood logs: the stripped counterpart with
+/// the source state's axis (and, for the natural log, its uncovered state)
+/// preserved (upstream registers both strip mappings). `BlockPart` on those
+/// two blocks only, so any other block and tool keeps the engine's answer;
+/// the simulated preview asks the same question and writes nothing, which
+/// this answer already satisfies (it only names the resulting state).
+pub fn tool_modified(host: &dyn Host, event: &mut ToolModifiedStateEvent<'_>) -> Flow {
+    if event.tool.ability != ToolAbility::AxeStrip {
+        return Flow::Continue;
+    }
+    let Some(text) = host.block_state_string(event.state) else {
+        return Flow::Continue;
+    };
+    let Some(name) = runtime::strip_state_from_string(&text) else {
+        return Flow::Continue;
+    };
+    if let Some(state) = host.block_state_id(&name) {
+        *event.final_state = Some(state);
+    }
+    Flow::Continue
+}
+
 pub fn loot_drops(host: &mut dyn ServerHost, event: &mut LootDropsEvent<'_>) {
     let context = event.context;
     let Some((_pos, state)) = context.block else {

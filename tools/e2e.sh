@@ -421,6 +421,17 @@ esac
 # simulated sapling, the fortune branch and the generated simulated tree),
 # then exits 0.
 SIMULATED_ONLY=${SIMULATED_ONLY:-0}
+# `SELFTEST=strippedwood` (STRIPPED_SELFTEST=1) flips the first axe-strip
+# expectation's axis (z -> y), so a working package must FAIL this run
+# (see phase AF).
+STRIPPED_SELFTEST=${STRIPPED_SELFTEST:-0}
+case "$SELFTEST" in
+    strippedwood) STRIPPED_SELFTEST=1; SELFTEST=0 ;;
+esac
+# `STRIPPED_ONLY=1` launches, lays the arena and runs only phase AF (the
+# stripped otherwood family: axe strips, stripped loot branches and the
+# 2x2 stripped-wood craft), then exits 0.
+STRIPPED_ONLY=${STRIPPED_ONLY:-0}
 # `CONTROL_LEG=1` runs the packaged leg first on the same socket, as 0.2.0/0.2.2 did.
 # The default is a *separate* invocation (`GAME=$CONTROL_GAME`), because a control
 # launch in the same HORIZON_HOME leaves the main game without its log file and the
@@ -1512,11 +1523,21 @@ phase_simulated_trees() {
     # Phase AD's generation leg leaves the player in the Overworld; return to
     # the End arena and let the chunk load before the first setblock (the
     # first full-sweep run read air at x=208 with "Could not set the block"
-    # in the game log - attempt kept in the slice evidence).
+    # in the game log - attempt kept in the slice evidence). The hop is in
+    # creative (0.2.22 fix, attempts 1-2 kept): in survival the fall from
+    # y=120 can kill the player or leave the chunk unloaded server-side, and
+    # break_at then cannot lay its footing ("Could not set the block").
+    ctl command "gamemode creative @s" >/dev/null
+    ctl wait 4 >/dev/null
     ctl command "execute in minecraft:the_end run tp @s 210.5 120 46.5" >/dev/null
     ctl wait 60 >/dev/null
     ctl command "execute in minecraft:the_end run tp @s 210.5 102 46.5" >/dev/null
     ctl wait 20 >/dev/null
+    ctl command "gamemode survival @s" >/dev/null
+    for _ in $(seq 1 40); do
+        [ "$(ctl status | jq -r '.server.game_mode // ""')" = 0 ] && break
+        ctl wait 1 >/dev/null
+    done
     local z=44 reply got want sap_total leaf_total i
     ae_place() { # ae_place X STATE
         end "setblock $1 101 $z $2"
@@ -1624,6 +1645,176 @@ phase_simulated_trees() {
     done
     [ -n "$found" ] || fail "no generated occultism:otherworld_log within 48 blocks at six fresh overworld spots (the simulated tree feature/biome modifier is not generating)"
     echo "  generated terrain carries the simulated otherwood tree (find-block, parsed count $count)"
+}
+
+# The stripped otherwood family (0.2.22): the jar's stripped counterparts of
+# the carried logs. An axe in survival strips the simulated log to
+# stripped_otherworld_log and the natural log to its natural stripped
+# counterpart, axis (and uncovered) preserved, read back as the exact state;
+# each stripped block then breaks for exactly one item (the natural stripped
+# log follows its uncovered camouflage branches); four stripped logs craft
+# three stripped otherworld wood at a real table (the jar's count). Vanilla
+# oak strips to minecraft:stripped_oak_log under the same axe as the
+# differential. STRIPPED_SELFTEST=1 flips the first strip expectation's axis,
+# so a working package fails.
+phase_stripped_trees() {
+    echo "== AF: the stripped otherwood blocks, axe strips and the wood craft =="
+    end "gamerule random_tick_speed 0"
+    end "difficulty peaceful"
+    end "kill @e[type=!player]"
+    ctl wait 20 >/dev/null
+    ctl command "gamemode survival @s" >/dev/null
+    for _ in $(seq 1 40); do
+        [ "$(ctl status | jq -r '.server.game_mode // ""')" = 0 ] && break
+        ctl wait 1 >/dev/null
+    done
+    [ "$(ctl status | jq -r '.server.game_mode // ""')" = 0 ] \
+        || fail "the stripped phase needs a survival player, game_mode is $(ctl status | jq -r '.server.game_mode // ""')"
+    # Phase AE's generation leg leaves the player in the Overworld in the
+    # full sweep; return to the End arena and let the chunk load first (the
+    # AE attempt-1 measurement). The hop is in creative: in survival the
+    # fall from y=120 kills the player and the dead screen then refuses
+    # every interact/use-item (attempts 1-6, kept in the slice evidence;
+    # the diag state read health 0.0 / screen "dead"). break_at's pattern.
+    ctl command "gamemode creative @s" >/dev/null
+    ctl wait 4 >/dev/null
+    ctl command "execute in minecraft:the_end run tp @s 220.5 120 46.5" >/dev/null
+    ctl wait 60 >/dev/null
+    ctl command "execute in minecraft:the_end run tp @s 220.5 102 46.5" >/dev/null
+    ctl wait 20 >/dev/null
+    ctl command "gamemode survival @s" >/dev/null
+    for _ in $(seq 1 40); do
+        [ "$(ctl status | jq -r '.server.game_mode // ""')" = 0 ] && break
+        ctl wait 1 >/dev/null
+    done
+    [ "$(ctl state 2>/dev/null | jq -r '.player.health // 0')" != "0" ] \
+        || fail "the stripped phase player is dead after the arena hop (health 0)"
+    local z=44 reply got want
+    af_place() { # af_place X STATE
+        end "setblock $1 101 $z $2"
+        ctl wait 4 >/dev/null
+        got=$(state_at "$1" 101 "$z")
+        [ "$got" = "$2" ] || fail "expected $2 at x=$1, read '$got'"
+        echo "  placed $got at x=$1"
+    }
+    af_total() { # af_total REPLY -> total drops
+        local r=${1:-}
+        [ -n "$r" ] || r='{}'
+        jq -r '[(.drops // {})[]] | add // 0' <<<"$r"
+    }
+    af_strip() { # af_strip X -> click with the held axe, read the state back
+        # Attempt 1 (kept in the slice evidence) used only `ctl interact` and
+        # the block was unchanged: the tool-modification path is the item's
+        # use-on route, which `use-item` on the aimed block drives (the
+        # click_floor pattern). Both are tried and read back; a second click
+        # on an already-stripped block is a no-op in both routes.
+        ctl tp "$(( $1 )).5" 101 "$((z + 3)).5" >/dev/null
+        ctl wait 5 >/dev/null
+        echo "  strip diag state at x=$1: $(ctl state 2>/dev/null | jq -c '{player:.player.position,health:.player.health,screen:.screen,target:.target,held:.held}' 2>/dev/null)" >&2
+        ctl look-at-block "$1" 101 "$z" up >/dev/null
+        ctl wait 2 >/dev/null
+        echo "  strip diag interact reply: $(ctl interact "$1" 101 "$z" up 2>&1)" >&2
+        ctl wait 6 >/dev/null
+        echo "  strip attempt interact at x=$1: $(state_at "$1" 101 "$z")" >&2
+        ctl look-at-block "$1" 101 "$z" up >/dev/null
+        ctl wait 2 >/dev/null
+        echo "  strip diag use-item reply: $(ctl use-item 2>&1)" >&2
+        ctl wait 6 >/dev/null
+        echo "  strip attempt use-item at x=$1: $(state_at "$1" 101 "$z")" >&2
+        ctl look-at-block "$1" 101 "$z" up >/dev/null
+        ctl wait 2 >/dev/null
+        echo "  strip diag sneak reply: $(ctl interact "$1" 101 "$z" up --sneak 2>&1)" >&2
+        ctl wait 6 >/dev/null
+        echo "  strip attempt interact --sneak at x=$1: $(state_at "$1" 101 "$z")" >&2
+        state_at "$1" 101 "$z"
+    }
+    # 0. Vanilla differential first (also step 6's assertion, moved up while
+    # diagnosing the strip route): the same axe on oak strips to the vanilla
+    # id. If this fails, no ctl route drives tool modification here; if it
+    # passes and step 1 fails, the part is at fault.
+    af_place 214 "minecraft:oak_log[axis=y]"
+    hold 1 minecraft:iron_axe
+    got=$(af_strip 214)
+    echo "  probe axe strip of vanilla oak_log read '$got'"
+    [ "$got" = "minecraft:stripped_oak_log[axis=y]" ] \
+        || fail "PROBE: the vanilla oak strip read '$got', expected minecraft:stripped_oak_log[axis=y] (no ctl route stripped even vanilla oak)"
+    # 1. The simulated log strips in survival, axis preserved (placed z).
+    af_place 216 "occultism:otherworld_log[axis=z]"
+    ctl command "clear @s" >/dev/null
+    ctl wait 4 >/dev/null
+    hold 1 minecraft:iron_axe
+    got=$(af_strip 216)
+    want="occultism:stripped_otherworld_log[axis=z]"
+    if [ "$STRIPPED_SELFTEST" = 1 ]; then
+        echo "(selftest: expecting axis=y from the strip)"
+        want="occultism:stripped_otherworld_log[axis=y]"
+    fi
+    echo "  axe strip of occultism:otherworld_log[axis=z] read '$got'"
+    [ "$got" = "$want" ] \
+        || fail "the axe strip of the simulated log read '$got', expected exactly $want"
+    # 2. The stripped log breaks for exactly one of itself.
+    ctl command "clear @s" >/dev/null
+    ctl wait 4 >/dev/null
+    reply=$(break_at 216 101 "$z") || fail "cannot break the stripped simulated log"
+    echo "  stripped log by hand: $(jq -c '{block_before,block,drops}' <<<"$reply")"
+    [ "$(drops_of "$reply" occultism:stripped_otherworld_log)" = 1 ] \
+        || fail "the stripped log dropped $(jq -c '.drops' <<<"$reply"), expected exactly 1 occultism:stripped_otherworld_log"
+    [ "$(af_total "$reply")" = 1 ] \
+        || fail "the stripped log dropped $(af_total "$reply") items in total, expected exactly 1"
+    # 3. The stripped wood places and drops exactly itself.
+    af_place 218 "occultism:stripped_otherworld_wood[axis=y]"
+    ctl command "clear @s" >/dev/null
+    ctl wait 4 >/dev/null
+    reply=$(break_at 218 101 "$z") || fail "cannot break the stripped wood"
+    echo "  stripped wood by hand: $(jq -c '{block_before,block,drops}' <<<"$reply")"
+    [ "$(drops_of "$reply" occultism:stripped_otherworld_wood)" = 1 ] \
+        || fail "the stripped wood dropped $(jq -c '.drops' <<<"$reply"), expected exactly 1 occultism:stripped_otherworld_wood"
+    [ "$(af_total "$reply")" = 1 ] \
+        || fail "the stripped wood dropped $(af_total "$reply") items in total, expected exactly 1"
+    # 4. The natural stripped log's camouflage branches: covered drops the
+    # vanilla stripped oak log, uncovered the stripped otherworld log.
+    af_place 220 "occultism:stripped_otherworld_log_natural[axis=y,uncovered=false]"
+    ctl command "clear @s" >/dev/null
+    ctl wait 4 >/dev/null
+    reply=$(break_at 220 101 "$z") || fail "cannot break the covered natural stripped log"
+    echo "  covered natural stripped log by hand: $(jq -c '{block_before,block,drops}' <<<"$reply")"
+    [ "$(drops_of "$reply" minecraft:stripped_oak_log)" = 1 ] \
+        || fail "the covered natural stripped log dropped $(jq -c '.drops' <<<"$reply"), expected exactly 1 minecraft:stripped_oak_log"
+    [ "$(af_total "$reply")" = 1 ] \
+        || fail "the covered natural stripped log dropped $(af_total "$reply") items in total, expected exactly 1"
+    af_place 222 "occultism:stripped_otherworld_log_natural[axis=y,uncovered=true]"
+    ctl command "clear @s" >/dev/null
+    ctl wait 4 >/dev/null
+    reply=$(break_at 222 101 "$z") || fail "cannot break the uncovered natural stripped log"
+    echo "  uncovered natural stripped log by hand: $(jq -c '{block_before,block,drops}' <<<"$reply")"
+    [ "$(drops_of "$reply" occultism:stripped_otherworld_log)" = 1 ] \
+        || fail "the uncovered natural stripped log dropped $(jq -c '.drops' <<<"$reply"), expected exactly 1 occultism:stripped_otherworld_log"
+    [ "$(af_total "$reply")" = 1 ] \
+        || fail "the uncovered natural stripped log dropped $(af_total "$reply") items in total, expected exactly 1"
+    # 5. The natural log strips to its natural stripped counterpart, both
+    # axis and uncovered preserved.
+    af_place 224 "occultism:otherworld_log_natural[axis=x,uncovered=true]"
+    hold 1 minecraft:iron_axe
+    got=$(af_strip 224)
+    echo "  axe strip of the uncovered natural log read '$got'"
+    [ "$got" = "occultism:stripped_otherworld_log_natural[axis=x,uncovered=true]" ] \
+        || fail "the natural strip read '$got', expected occultism:stripped_otherworld_log_natural[axis=x,uncovered=true]"
+    # 6. Vanilla differential: the same axe on oak strips to the vanilla id.
+    af_place 226 "minecraft:oak_log[axis=y]"
+    hold 1 minecraft:iron_axe
+    got=$(af_strip 226)
+    echo "  axe strip of vanilla oak_log read '$got'"
+    [ "$got" = "minecraft:stripped_oak_log[axis=y]" ] \
+        || fail "the vanilla oak strip read '$got', expected minecraft:stripped_oak_log[axis=y]"
+    # 7. The craft: four stripped logs in a 2x2 make three stripped wood at a
+    # real table, every ingredient consumed (the driver asserts both).
+    end "setblock $CRAFT_X 100 $CRAFT_Z minecraft:stone"
+    ctl wait 4 >/dev/null
+    STRIPPED_SELFTEST=$STRIPPED_SELFTEST \
+        python3 "$PORT/tools/stripped_recipes.py" \
+        "$SOCK" "$CTL" "$CRAFT_X" 101 "$CRAFT_Z" \
+        || fail "the stripped wood craft check failed (see the STRIPPED FAIL line above)"
+    echo "  four stripped logs crafted three stripped_otherworld_wood with every ingredient consumed"
 }
 
 # The stonecutting family's control: the ids a game without the package has not
@@ -1898,7 +2089,7 @@ fi
 # The red/green leg for the whole declared id set: launch, arena, phase AA only.
 if [ "$ALL_IDS_ONLY" = 1 ]; then
     phase_all_ids
-    echo "PASS: all 126 declared item ids (71 explicit item declarations plus the 55 block items) give exactly one stack of their own id, all 57 declared block ids place and read their declared default state, and a made-up occultism id gives nothing as an item and places air as a block"
+    echo "PASS: all 129 declared item ids (71 explicit item declarations plus the 58 block items) give exactly one stack of their own id, all 60 declared block ids place and read their declared default state, and a made-up occultism id gives nothing as an item and places air as a block"
     exit 0
 fi
 
@@ -1927,6 +2118,13 @@ fi
 if [ "$SIMULATED_ONLY" = 1 ]; then
     phase_simulated_trees
     echo "PASS: the simulated otherwood family: otherworld_sapling places on dirt at its plain state and drops exactly itself, the simulated leaves drop exactly themselves to shears (no sapling) and roll occultism:otherworld_sapling under a fortune-III axe over 64 parsed breaks with no leaves, vanilla oak leaves drop exactly oak_leaves to shears, and a fresh Overworld world grows the simulated tree (find-block occultism:otherworld_log, parsed count > 0)"
+    exit 0
+fi
+
+# The red/green leg for the stripped otherwood family: launch, arena, phase AF only.
+if [ "$STRIPPED_ONLY" = 1 ]; then
+    phase_stripped_trees
+    echo "PASS: the stripped otherwood family: an axe strips the simulated log to stripped_otherworld_log and the natural log to its natural stripped counterpart with axis (and uncovered) preserved, read back as exact states; the stripped log, stripped wood and natural stripped log break for exactly one item each (covered natural stripped drops minecraft:stripped_oak_log); vanilla oak strips to minecraft:stripped_oak_log under the same axe; and four stripped logs craft three stripped_otherworld_wood at a real table with every ingredient consumed"
     exit 0
 fi
 
@@ -2529,4 +2727,6 @@ phase_natural_trees
 
 phase_simulated_trees
 
-echo "PASS: spirit fire lights from datura and flint and steel, converts a 3-feather stack into exactly 3 awakened feathers with the recipe table read from the carried data (27 of 27 rules), leaves an unmatched item alone, keeps a feather on plain stone, takes its colour from a gold chalk, and ignores datura two blocks away; /occultism info is operator-only, answers a non-fire position without naming a block and is refused to a level-0 LAN guest while /occultism recipes still answers it; a spectator's chalk and lighter change nothing and consume no datura, while a survival player's do; the datura crop binds ages 0..7, occultism:datura_seeds plant it on farmland (and not on stone), it ripens by random tick, a right click harvests a ripe crop into exactly 1 fruit and at least 1 seed and replants it while a young one is left alone, mining the crop gives the carried loot table's two branches, and short grass broken with shears rolls its own loot and never the jar's 2% seed; and the four carried block loot tables give otherstone and otherrock nothing to a bare hand, exactly one othercobblestone/othercobblerock to a wooden pickaxe and themselves to a silk-touch pickaxe, and one otherflower and one natural sapling to a bare hand; and the two carried crafting recipes craft at a real table: a 3x3 grid of datura fruit, of datura seed and a mixed fruit/seed grid each make exactly one occultism:demons_dream_essence with every ingredient consumed, nine dirt and eight fruit with one dirt make nothing, and the shapeless awakened feather + purified ink + taboo book make one occultism:book_of_binding_empty; and the six carried otherstone/otherrock building recipes craft at a real table (six slabs from three stones in the middle row, four stairs, six walls, every ingredient consumed, three dirt making nothing) and each block reads its stone template's default state, drops nothing to a bare hand and exactly one of itself to a wooden pickaxe, two walls connect, and a double slab drops two; and the twelve bricks-tier blocks work the same way: their ten grids craft at a real table with every ingredient consumed (four dirt in the same 2x2 and three stones one cell short make nothing), a chain in one table turns twelve stones into bricks, six bricks into four stairs, three bricks into six slabs and two slabs into one chiseled block, the cracked pair smelts in a real furnace while a fuel-less furnace stays idle, all twelve read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a brick wall pair connects, and a double brick slab drops two; and the eight polished-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four polished blocks in the 2x2 and four dirt make nothing), the polished pair smelts in a real furnace (one raw stone + one coal makes exactly one polished block and consumes the input, while a fuel-less furnace stays idle), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a polished wall pair connects, a double polished slab drops two, and polished_otherrock_slab (the table the jar omits) drops one; and the eight cobblestone-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four cobble blocks in the 2x2 and four dirt make nothing), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a cobble wall pair connects, a double cobble slab drops two, othercobblerock_slab (the table the jar omits) drops one, and the raw stones drop one othercobblestone/othercobblerock without silk touch and keep themselves with it; and the four redstone-pair blocks work the same way: one stone in a real table makes one button and two stones in one row make one pressure plate (every ingredient consumed, while a cobble button grid and a cobble plate grid make nothing and one stone in the plate grid makes the button rather than the plate), the cobble block smelts back into the stone in a real furnace at 200 ticks and 0.5 experience while a fuel-less furnace stays idle, each block reads its template's default state and drops exactly one of itself to a bare hand and one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential), each plate reads powered=true under the player and false after stepping off, and each button reads powered=true after a click, is still pressed ten ticks later and false after its press duration; and the frames and pedestals work the same way: eight stones in a ring make one occultism:otherstone_frame or occultism:otherrock_frame (items, given and refused by /setblock), five slabs + one stone make one occultism:otherstone_pedestal or occultism:otherstone_pedestal_silver (whose file is otherrock_pedestal.json), every ingredient is consumed, a ninth stone in the frame's hole and one slab short of the pedestal make nothing, and each pedestal reads its state, drops nothing to a bare hand and exactly one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential); and the six sacrificial bowls work end to end: their grids make one bowl each with every ingredient consumed (four stones and seven gold making nothing), each of the six places and reads back, a damaged diamond sword goes into a plain and a golden bowl and comes back to an empty hand with its component after being read through the block entity, five dirt put exactly one in the bowl and leave four in the hand, breaking a full bowl drops the bowl and spills its stack, a feather in a plain bowl over spirit fire becomes an awakened feather while a golden bowl leaves it a feather, a sneaking click changes nothing, and every bowl drops one to a bare hand and one to a wooden pickaxe with otherstone's hand break at nothing; and the 17 impure-chalk recipes craft at a real table: each grid makes its impure chalk with every ingredient consumed and the grid emptied, the nested chalk base resolves through both burnt stones and every tag-keyed cell through its member (no 'invalid ingredient' in the game log), a pink grid with dirt for one demonic meat and a two-column chalk-base grid with no otherworld wood make nothing, and the polished pair smelts into burnt otherstone/otherrock in a real furnace (200 ticks, 0.15 experience) while a fuel-less one stays idle; and all 32 carried stonecutting recipes cut at a real stonecutter: every ingredient fed into slot 600, its occultism:stonecutting/<stem> offer selected by a GUI cell click, slot 650's output id and count asserted with the input consumed, a different selected cell yields a different result, and vanilla stone offers no occultism recipe; every declared id is in game too: all 126 item ids give exactly one stack of their own id, all 57 block ids read their declared default state, and a made-up occultism id is refused as an item and as a block; and the natural otherwood family works end to end: the natural log/leaves place at their exact uncovered=false defaults, covered breaks drop exactly one oak log/leaves and uncovered breaks drop exactly one otherworld log/leaves, the simulated pair drops itself, an otherworld log converts to otherworld_ashes in spirit fire while a vanilla oak log stays, and a fresh Overworld world grows the camouflaged tree in stronghold-biased biomes; and the simulated otherworld family works end to end: otherworld_sapling places on dirt and drops exactly itself, the simulated leaves drop exactly themselves to shears and roll the sapling under fortune III (parsed over 64 breaks, no leaves) while vanilla oak leaves drop exactly oak_leaves to shears, and a fresh Overworld world grows the simulated tree in the same biomes (find-block occultism:otherworld_log, parsed count > 0)"
+phase_stripped_trees
+
+echo "PASS: spirit fire lights from datura and flint and steel, converts a 3-feather stack into exactly 3 awakened feathers with the recipe table read from the carried data (27 of 27 rules), leaves an unmatched item alone, keeps a feather on plain stone, takes its colour from a gold chalk, and ignores datura two blocks away; /occultism info is operator-only, answers a non-fire position without naming a block and is refused to a level-0 LAN guest while /occultism recipes still answers it; a spectator's chalk and lighter change nothing and consume no datura, while a survival player's do; the datura crop binds ages 0..7, occultism:datura_seeds plant it on farmland (and not on stone), it ripens by random tick, a right click harvests a ripe crop into exactly 1 fruit and at least 1 seed and replants it while a young one is left alone, mining the crop gives the carried loot table's two branches, and short grass broken with shears rolls its own loot and never the jar's 2% seed; and the four carried block loot tables give otherstone and otherrock nothing to a bare hand, exactly one othercobblestone/othercobblerock to a wooden pickaxe and themselves to a silk-touch pickaxe, and one otherflower and one natural sapling to a bare hand; and the two carried crafting recipes craft at a real table: a 3x3 grid of datura fruit, of datura seed and a mixed fruit/seed grid each make exactly one occultism:demons_dream_essence with every ingredient consumed, nine dirt and eight fruit with one dirt make nothing, and the shapeless awakened feather + purified ink + taboo book make one occultism:book_of_binding_empty; and the six carried otherstone/otherrock building recipes craft at a real table (six slabs from three stones in the middle row, four stairs, six walls, every ingredient consumed, three dirt making nothing) and each block reads its stone template's default state, drops nothing to a bare hand and exactly one of itself to a wooden pickaxe, two walls connect, and a double slab drops two; and the twelve bricks-tier blocks work the same way: their ten grids craft at a real table with every ingredient consumed (four dirt in the same 2x2 and three stones one cell short make nothing), a chain in one table turns twelve stones into bricks, six bricks into four stairs, three bricks into six slabs and two slabs into one chiseled block, the cracked pair smelts in a real furnace while a fuel-less furnace stays idle, all twelve read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a brick wall pair connects, and a double brick slab drops two; and the eight polished-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four polished blocks in the 2x2 and four dirt make nothing), the polished pair smelts in a real furnace (one raw stone + one coal makes exactly one polished block and consumes the input, while a fuel-less furnace stays idle), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a polished wall pair connects, a double polished slab drops two, and polished_otherrock_slab (the table the jar omits) drops one; and the eight cobblestone-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four cobble blocks in the 2x2 and four dirt make nothing), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a cobble wall pair connects, a double cobble slab drops two, othercobblerock_slab (the table the jar omits) drops one, and the raw stones drop one othercobblestone/othercobblerock without silk touch and keep themselves with it; and the four redstone-pair blocks work the same way: one stone in a real table makes one button and two stones in one row make one pressure plate (every ingredient consumed, while a cobble button grid and a cobble plate grid make nothing and one stone in the plate grid makes the button rather than the plate), the cobble block smelts back into the stone in a real furnace at 200 ticks and 0.5 experience while a fuel-less furnace stays idle, each block reads its template's default state and drops exactly one of itself to a bare hand and one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential), each plate reads powered=true under the player and false after stepping off, and each button reads powered=true after a click, is still pressed ten ticks later and false after its press duration; and the frames and pedestals work the same way: eight stones in a ring make one occultism:otherstone_frame or occultism:otherrock_frame (items, given and refused by /setblock), five slabs + one stone make one occultism:otherstone_pedestal or occultism:otherstone_pedestal_silver (whose file is otherrock_pedestal.json), every ingredient is consumed, a ninth stone in the frame's hole and one slab short of the pedestal make nothing, and each pedestal reads its state, drops nothing to a bare hand and exactly one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential); and the six sacrificial bowls work end to end: their grids make one bowl each with every ingredient consumed (four stones and seven gold making nothing), each of the six places and reads back, a damaged diamond sword goes into a plain and a golden bowl and comes back to an empty hand with its component after being read through the block entity, five dirt put exactly one in the bowl and leave four in the hand, breaking a full bowl drops the bowl and spills its stack, a feather in a plain bowl over spirit fire becomes an awakened feather while a golden bowl leaves it a feather, a sneaking click changes nothing, and every bowl drops one to a bare hand and one to a wooden pickaxe with otherstone's hand break at nothing; and the 17 impure-chalk recipes craft at a real table: each grid makes its impure chalk with every ingredient consumed and the grid emptied, the nested chalk base resolves through both burnt stones and every tag-keyed cell through its member (no 'invalid ingredient' in the game log), a pink grid with dirt for one demonic meat and a two-column chalk-base grid with no otherworld wood make nothing, and the polished pair smelts into burnt otherstone/otherrock in a real furnace (200 ticks, 0.15 experience) while a fuel-less one stays idle; and all 32 carried stonecutting recipes cut at a real stonecutter: every ingredient fed into slot 600, its occultism:stonecutting/<stem> offer selected by a GUI cell click, slot 650's output id and count asserted with the input consumed, a different selected cell yields a different result, and vanilla stone offers no occultism recipe; every declared id is in game too: all 129 item ids give exactly one stack of their own id, all 60 block ids read their declared default state, and a made-up occultism id is refused as an item and as a block; and the natural otherwood family works end to end: the natural log/leaves place at their exact uncovered=false defaults, covered breaks drop exactly one oak log/leaves and uncovered breaks drop exactly one otherworld log/leaves, the simulated pair drops itself, an otherworld log converts to otherworld_ashes in spirit fire while a vanilla oak log stays, and a fresh Overworld world grows the camouflaged tree in stronghold-biased biomes; and the simulated otherworld family works end to end: otherworld_sapling places on dirt and drops exactly itself, the simulated leaves drop exactly themselves to shears and roll the sapling under fortune III (parsed over 64 breaks, no leaves) while vanilla oak leaves drop exactly oak_leaves to shears, and a fresh Overworld world grows the simulated tree in the same biomes (find-block occultism:otherworld_log, parsed count > 0); and the stripped otherwood family works end to end: an axe strips the simulated log to stripped_otherworld_log and the natural log to stripped_otherworld_log_natural with axis and uncovered preserved (exact states read back), each stripped block breaks for exactly one item (covered natural stripped drops minecraft:stripped_oak_log, uncovered drops the stripped otherworld log), vanilla oak strips to minecraft:stripped_oak_log under the same axe, and four stripped logs craft three stripped_otherworld_wood at a real table with every ingredient consumed"

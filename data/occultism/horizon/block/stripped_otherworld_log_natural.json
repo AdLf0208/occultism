@@ -1,0 +1,12 @@
+{
+  "template": "minecraft:stripped_oak_log",
+  "item": true,
+  "state_properties": {
+    "uncovered": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "uncovered": "false"
+  }
+}

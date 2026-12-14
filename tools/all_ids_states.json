@@ -55,5 +55,8 @@
   "occultism:polished_otherstone_stairs": "occultism:polished_otherstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]",
   "occultism:polished_otherstone_wall": "occultism:polished_otherstone_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=none]",
   "occultism:sacrificial_bowl": "occultism:sacrificial_bowl",
-  "occultism:spirit_fire": "occultism:spirit_fire[color=white]"
+  "occultism:spirit_fire": "occultism:spirit_fire[color=white]",
+  "occultism:stripped_otherworld_log": "occultism:stripped_otherworld_log[axis=y]",
+  "occultism:stripped_otherworld_log_natural": "occultism:stripped_otherworld_log_natural[axis=y,uncovered=false]",
+  "occultism:stripped_otherworld_wood": "occultism:stripped_otherworld_wood[axis=y]"
 }
