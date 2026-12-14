@@ -44,6 +44,7 @@
   "occultism:otherworld_leaves_natural": "occultism:otherworld_leaves_natural[distance=7,persistent=false,uncovered=false,waterlogged=false]",
   "occultism:otherworld_log": "occultism:otherworld_log[axis=y]",
   "occultism:otherworld_log_natural": "occultism:otherworld_log_natural[axis=y,uncovered=false]",
+  "occultism:otherworld_wood": "occultism:otherworld_wood[axis=y]",
   "occultism:otherworld_sapling": "occultism:otherworld_sapling",
   "occultism:otherworld_sapling_natural": "occultism:otherworld_sapling_natural[uncovered=false]",
   "occultism:polished_otherrock": "occultism:polished_otherrock",

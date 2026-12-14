@@ -75,6 +75,12 @@ with their loot tables, the 2x2 stripped-log craft (four logs make **three**
 stripped wood, the jar's count), and axe strips on the carried simulated and
 natural logs via a `tool_modified_state` block part (axis and `uncovered`
 preserved; vanilla oak keeps the engine strip) (§"Slice 21").
+**0.2.23 (2026-12-14):** the unstripped `otherworld_wood` — the jar's sixth
+`otherworld_logs` tag member on the `minecraft:oak_wood` template with its loot
+table, the 2x2 otherworld-log craft (four logs make **three** wood, the jar's
+count), and the third axe-strip mapping (`otherworld_wood` →
+`stripped_otherworld_wood`, axis preserved) on the existing `StripLog` part
+(§"Slice 22").
 
 ## Class + tier and the approach
 
@@ -4955,3 +4961,148 @@ otherwood family completely. The familiar-slot slice stays
 `blocked(no-mod-slot-readback-surface)` and sapling growth stays
 `blocked(no-sapling-growth-surface)`; re-check both at every new pin before
 other work.
+
+## Slice 22 (0.2.23, 2026-12-14) — the unstripped otherworld_wood
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Class **content**, tier **deep**
+(ledger row 350). Licence **MIT** (rank 0), ours on `main` → an
+`Update occultism 0.2.23` publication (orchestrator appends it; this slice does
+not publish — 0.2.22 was just published, PR #2113). **Gap line it comes from:**
+Slice 21's `### Next slice` — *"Carry the unstripped `otherworld_wood` — the
+wood family's last uncarried member (Slice 21's deviation row and the jar's
+sixth `otherworld_logs` tag member)…"* Gate evidence:
+`ports/_shared/evidence/occultism-otherworldwood/gate/`
+(`jar-otherworldwood-list.log`, `jar-otherworldwood-contents.log`,
+`jar-sha.log`, `gate-verdict.log`). Jar
+`occultism-1.21.1-neoforge-1.225.0.jar` sha256 `fc222df0…b514`.
+
+### Gate first (measured before any edit)
+
+Jar semantics (artefact, Occultism 1.225.0):
+
+- `recipe/crafting/otherworld_wood.json`: shaped `oo`/`oo` of
+  `occultism:otherworld_log` → **count 3** `occultism:otherworld_wood`
+  (verified from the artefact; the slice-21 correction precedent — the
+  stripped twin grid is also 3).
+- `loot_table/blocks/otherworld_wood.json`: 1× itself under
+  `survives_explosion`, `random_sequence occultism:blocks/otherworld_wood`.
+- Blockstate: axis variants over `block/otherworld_wood` (cube_all in the
+  `otherworld_log` side texture); item model parents the block model; lang
+  `block.occultism.otherworld_wood` = "Otherworld Wood" (`en_us.json:210`).
+- Tags: `occultism:otherworld_logs` (block + item) lists six members with
+  `otherworld_wood` fourth; `minecraft:mineable/axe` lists the same six.
+- Pin surfaces, re-derived per part: `minecraft:oak_wood` template carry
+  (prepared 26.3 blockstate/loot present; the regions_unexplored wood carries
+  are the in-tree precedent); the axe-strip route already proven in game at
+  this pin by slice 21 — `hook:tool_modified_state` BlockPart via
+  `Registrar::block_part`, `ToolAbility::AxeStrip`,
+  `block_state_string`/`block_state_id` (SDK
+  `hooks/tool_modified_state.rs` + `tool_modified_state_game_thread.rs`
+  fixture). The third mapping is one runtime match arm plus a third
+  `STRIP_SOURCES` entry (the registration loop in `src/lib.rs` already
+  iterates it). Verdict: **expressible, gate-green** — no
+  `blocked(<symbol>)` fallback needed. Sapling growth
+  (`blocked(no-sapling-growth-surface)`) and the familiar-slot rows
+  (`blocked(no-mod-slot-registration)`,
+  `blocked(no-mod-slot-equip-surface)`,
+  `blocked(no-mod-slot-readback-surface)`,
+  `blocked(no-familiar-ring-item-carried)`) stand unchanged and were not
+  retried, per the brief.
+
+### What landed
+
+- **One block.** `otherworld_wood` on `minecraft:oak_wood` (`"item": true`),
+  mirroring the stripped wood's declaration. Jar blockstate, block model
+  (cube_all / `otherworld_log` texture, already carried) and item model
+  carried (MIT); lang block+item keys "Otherworld Wood"; creative-tab row
+  after the stripped natural log. Package counts move to 61 blocks / 130
+  giveable ids / 726 entries.
+- **Loot table ×1** in the 26.3 dialect: itself under `survives_explosion`.
+- **The craft**: `recipe/crafting/otherworld_wood.json`, the jar's 2x2 of
+  otherworld logs → 3 wood, in the bare-string dialect.
+- **Tags**: `occultism:otherworld_logs` (item) grows by the wood (sixth
+  member, appended last in this port's order) and `minecraft:mineable/axe`
+  carries it. The tag feeds the spirit-fire ashes rule, as for the stripped
+  blocks (jar-faithful).
+- **The third axe strip** (`src/runtime.rs` pure rules; the existing
+  `StripLog` BlockPart in `src/lib.rs`/`src/support.rs` is unchanged): the
+  mapping `otherworld_wood` → `stripped_otherworld_wood[axis=<same>]` joins
+  `STRIP_SOURCES` (now three). Vanilla oak_wood keeps the engine strip.
+
+### Deviations (deliberate, and why)
+
+| Area | Upstream | This port |
+|---|---|---|
+| IE sawmill recipes | `recipe/compat/immersiveengineering/otherworld_wood.json` (mod-loaded-gated) | not carried (another mod's machine; the axe route covers the transformation) — same row as slice 21 |
+| tag order | jar lists the wood fourth of six | appended last in the port's order (membership, not order, is observable) |
+| crafting count | brief said "oo/oo->3 expected verify" | verified in the jar: **3**, asserted in game |
+
+### Parity coverage (0.2.23)
+
+| family | state |
+|---|---|
+| `otherworld_wood` block/loot (sixth tag member) | **tested** — AG (placed exact state `[axis=y]`, hand break drops exactly 1 of itself, total 1) |
+| axe strip, wood | **tested** — AG step 2 (placed `[axis=z]` in survival strips to exactly `occultism:stripped_otherworld_wood[axis=z]`; `OTHERWORLDWOOD_SELFTEST=1` flips the expectation to axis=y and fails EXIT:1) |
+| vanilla differential | **tested** — AG step 1 (oak_wood[axis=z] under the same iron axe reads exactly `minecraft:stripped_oak_wood[axis=z]`, never the occultism id) |
+| wood craft | **tested** — AG step 4 (4 otherworld logs at a real table read `occultism:otherworld_wood x3` in slot 200, taken, every ingredient consumed, grid emptied; 3 logs make nothing) |
+| all-id sweep | **tested** — AA in the full run (130 ids / 61 blocks, golden state includes the wood default) |
+| AF stripped legs (log/wood/natural strips + craft) | **tested** — STRIPPED_ONLY PASS + EXIT:0 stand-alone, and inside the full A..AG sweep same run |
+| sapling growth | unchanged: `blocked(no-sapling-growth-surface)` — not retried |
+| familiar slots / ring | unchanged: `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)`, `blocked(no-familiar-ring-item-carried)` — not retried |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Ladder (0.2.23)
+
+Package `occultism.hmod` **363,467 B**, SHA-256
+`e28db39398c6e86cd0129451b7247a59513b62fcfaf24ecfb1302303a81fe966`, 726
+entries, declares 0.2.23 at `11cd443`. Unit red 94 passed / 2 failed
+(`sdk-test-red.log`, forwarded) → green **96 passed**; clippy and fmt
+forwarded exit 0; package build ×2 forwarded byte-identical; `check` and
+`fits` (11cd443 made for) forwarded exit 0; `verify-sdk-package.py` 1/1
+(726 entries, package = tree). Launcher build: forwarded step `build`
+`LAUNCHER_EXIT:127` (the strippedwood/simulatedtrees precedent, logged),
+then scoped-local `LAUNCHER_EXIT:0` (tag `native-11cd443-8251cbc7b7e9`).
+E2E forwarded attempt `EXIT:1` (missing horizon-ctl absolute path on the
+remote — precedent, logged in `e2e-otherworldwood-forwarded.log`), then
+scoped-local leased legs (the script names absolute `/home/adlf/...` paths,
+so the e2e stays local per the remote-build guard; slice-22 creative-hop
+precedent for the arena return): OTHERWORLDWOOD_ONLY (AG) first attempt
+PASS + `EXIT:0`, STRIPPED_ONLY (AF), NATURAL_ONLY, SIMULATED_ONLY and
+LOOT_ONLY PASS + `EXIT:0`, and the full A..AG sweep PASS + `EXIT:0` (first
+attempt; AA 130 ids / 61 blocks);
+`OTHERWORLDWOOD_SELFTEST=1`, `SELFTEST=1` and the no-package control FAIL +
+`EXIT:1`. One local harness attempt is kept in the forwarded log's sibling
+record: the first scoped-local AG attempt used the relative `tools/e2e.sh`
+path under the leased cwd and exited 127 before launch; the retry with the
+absolute script path is the green AG leg above. Vision: none — no
+screenshot taken, no visual claim.
+
+### Next slice
+
+**Re-gate the two standing blocked families at the next pin before other
+work** (the standing order since slices 19–21): sapling growth
+(`blocked(no-sapling-growth-surface)` — a placed `otherworld_sapling` stage
+advance would grow `tree_otherworld`; needs a sapling→feature growth binding
+in the content template surface) and the familiar slots ×3
+(`blocked(no-mod-slot-registration)` / `blocked(no-mod-slot-equip-surface)` /
+`blocked(no-mod-slot-readback-surface)`, ring item
+`blocked(no-familiar-ring-item-carried)`). At the next pin, re-derive both
+surfaces per part from the new SDK first; if either lands, its in-game
+assertion is: place the simulated sapling, advance it, and read the grown
+`tree_otherworld` trunk (`find-block occultism:otherworld_log` parsed count
+> 0 at the placed sapling, with a `SELFTEST` flip ending `EXIT:1`), or equip
+`occultism:familiar_ring` into a registered slot group and read it back
+through `ctl inventory` with a vanilla differential. If the pin does not
+move, the next gate is the Third Eye reveal toggle (the natural pair's
+client-side uncover within 10 blocks — `uncovered` states are carried, the
+toggle is not): gate the pin's client block-state surface per part, with the
+assertion that a covered `otherworld_log_natural` reads `uncovered=true`
+within 10 blocks in an offscreen client and stays covered at 11. The
+otherwood family is now complete (all six tag members carried, stripped,
+crafted and proven); pentacle rituals/spirits stay `blocked(rituals)`.
+

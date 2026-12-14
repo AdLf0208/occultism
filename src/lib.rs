@@ -113,7 +113,7 @@ impl BlockPart for Bowl {
 
 /// The carried otherwood logs an axe strips, as one Part: the answer names
 /// the stripped counterpart state (axis, and the natural log's uncovered
-/// state, preserved). Attached to the two log blocks only; vanilla oak keeps
+/// state, preserved). Attached to the three strip-source blocks only; vanilla oak keeps
 /// the engine's own strip table.
 struct StripLog;
 

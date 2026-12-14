@@ -25,11 +25,12 @@ pub const RECIPE_TYPE: &str = "occultism:spirit_fire";
 
 /// The carried otherwood blocks an axe strips, as declared ids: the simulated
 /// log strips to `stripped_otherworld_log`, the camouflaged natural log to
-/// `stripped_otherworld_log_natural` (upstream registers both mappings; the
-/// wood-to-stripped-wood mapping's source block is not carried).
-pub const STRIP_SOURCES: [&str; 2] = [
+/// `stripped_otherworld_log_natural`, and the unstripped wood to
+/// `stripped_otherworld_wood` (upstream registers all three mappings).
+pub const STRIP_SOURCES: [&str; 3] = [
     "occultism:otherworld_log",
     "occultism:otherworld_log_natural",
+    "occultism:otherworld_wood",
 ];
 
 /// The state name an axe strip of `block` (at `axis`, and `uncovered` for the
@@ -44,6 +45,9 @@ pub fn strip_state_name(block: &str, axis: &str, uncovered: bool) -> Option<Stri
         "occultism:otherworld_log_natural" => Some(format!(
             "occultism:stripped_otherworld_log_natural[axis={axis},uncovered={uncovered}]"
         )),
+        "occultism:otherworld_wood" => {
+            Some(format!("occultism:stripped_otherworld_wood[axis={axis}]"))
+        }
         _ => None,
     }
 }
@@ -4145,6 +4149,7 @@ mod tests {
                 "occultism:stripped_otherworld_log".to_owned(),
                 "occultism:stripped_otherworld_log_natural".to_owned(),
                 "occultism:stripped_otherworld_wood".to_owned(),
+                "occultism:otherworld_wood".to_owned(),
             ]
         );
         for (tag, members) in [
@@ -4534,8 +4539,8 @@ mod tests {
     // stripped log and wood on the vanilla stripped templates, the natural
     // stripped log with its `uncovered` camouflage state, their loot tables,
     // the 2x2 stripped-log crafting grid making three stripped wood, and the
-    // axe-strip mappings (simulated log and natural log only; the unstripped
-    // wood block is not carried).
+    // axe-strip mappings (simulated log, natural log and — since 0.2.23 —
+    // the unstripped wood).
 
     #[test]
     fn an_axe_strip_maps_each_carried_log_to_its_stripped_counterpart() {
@@ -4573,7 +4578,8 @@ mod tests {
             STRIP_SOURCES,
             [
                 "occultism:otherworld_log",
-                "occultism:otherworld_log_natural"
+                "occultism:otherworld_log_natural",
+                "occultism:otherworld_wood"
             ]
         );
         // The serialized-state route the glue uses: block id and properties
@@ -4693,7 +4699,8 @@ mod tests {
             "the natural stripped log must wear the oak name, not its own lang key"
         );
         // The logs tag grows by the three stripped blocks (the jar's sixth
-        // member, the unstripped wood, is not carried) and the axe-mineable
+        // member, the unstripped wood — carried since 0.2.23, appended last
+        // here) and the axe-mineable
         // tag carries them; the creative tab lists all three.
         assert_eq!(
             tag_values("occultism/tags/item/otherworld_logs"),
@@ -4703,6 +4710,7 @@ mod tests {
                 "occultism:stripped_otherworld_log".to_owned(),
                 "occultism:stripped_otherworld_log_natural".to_owned(),
                 "occultism:stripped_otherworld_wood".to_owned(),
+                "occultism:otherworld_wood".to_owned(),
             ]
         );
         let axe = tag_values("minecraft/tags/block/mineable/axe");
@@ -4806,6 +4814,118 @@ mod tests {
         assert!(
             !text.contains("\"item\":") && !text.contains("\"tag\":"),
             "the stripped wood recipe uses the 1.21.1 object-form ingredient: {text}"
+        );
+    }
+
+    // ---- the unstripped otherworld_wood (0.2.23) ---------------------------
+    //
+    // The jar's sixth `otherworld_logs` tag member: the wood block on the
+    // vanilla oak_wood template, its self loot table, the 2x2 grid of
+    // otherworld logs making three wood, and the third axe-strip mapping
+    // (wood -> stripped wood, axis preserved).
+
+    #[test]
+    fn an_axe_strip_maps_the_unstripped_otherworld_wood_to_stripped_wood() {
+        assert_eq!(
+            strip_state_name("occultism:otherworld_wood", "z", false).as_deref(),
+            Some("occultism:stripped_otherworld_wood[axis=z]")
+        );
+        assert_eq!(
+            strip_state_name("occultism:otherworld_wood", "y", false).as_deref(),
+            Some("occultism:stripped_otherworld_wood[axis=y]")
+        );
+        assert_eq!(
+            strip_state_from_string("occultism:otherworld_wood[axis=x]").as_deref(),
+            Some("occultism:stripped_otherworld_wood[axis=x]")
+        );
+        assert!(
+            STRIP_SOURCES.contains(&"occultism:otherworld_wood"),
+            "the wood is not a registered strip source: {STRIP_SOURCES:?}"
+        );
+        // Vanilla oak wood keeps the engine's own strip table, not ours.
+        assert_eq!(strip_state_name("minecraft:oak_wood", "y", false), None);
+    }
+
+    #[test]
+    fn the_unstripped_otherworld_wood_is_the_jars_oak_wood_carry() {
+        let decl = content("occultism/horizon/block/otherworld_wood.json");
+        assert!(
+            decl.contains("\"template\": \"minecraft:oak_wood\""),
+            "otherworld_wood does not copy minecraft:oak_wood: {decl}"
+        );
+        assert!(
+            !decl.contains("\"uncovered\""),
+            "the simulated wood carries no uncovered state: {decl}"
+        );
+        let blockstate = asset_text("blockstates/otherworld_wood.json");
+        for needle in ["\"axis=y\"", "\"axis=z\"", "\"axis=x\""] {
+            assert!(
+                blockstate.contains(needle),
+                "the wood blockstate lost {needle}: {blockstate}"
+            );
+        }
+        let model = asset_text("models/block/otherworld_wood.json");
+        assert!(
+            model.contains("\"parent\": \"block/cube_all\"")
+                && model.contains("\"all\": \"occultism:block/otherworld_log\""),
+            "the wood block model lost its jar shape/texture: {model}"
+        );
+        let item = asset_text("models/item/otherworld_wood.json");
+        assert!(
+            item.contains("\"occultism:block/otherworld_wood\""),
+            "the wood item model does not parent its block model: {item}"
+        );
+        let loot = content("occultism/loot_table/blocks/otherworld_wood.json");
+        for needle in [
+            "\"name\": \"occultism:otherworld_wood\"",
+            "\"type\": \"minecraft:survives_explosion\"",
+        ] {
+            assert!(loot.contains(needle), "the wood loot lost {needle}: {loot}");
+        }
+        for legacy in ["\"conditions\":", "\"functions\":", "\"function\":"] {
+            assert!(
+                !loot.contains(legacy),
+                "the wood loot table uses the 1.21.1 {legacy} shape: {loot}"
+            );
+        }
+        let recipe = content("occultism/recipe/crafting/otherworld_wood.json");
+        for needle in [
+            "\"type\": \"minecraft:crafting_shaped\"",
+            "\"o\": \"occultism:otherworld_log\"",
+            "\"pattern\": [\n    \"oo\",\n    \"oo\"\n  ]",
+            "\"count\": 3",
+            "\"id\": \"occultism:otherworld_wood\"",
+        ] {
+            assert!(
+                recipe.contains(needle),
+                "the wood recipe lost {needle}: {recipe}"
+            );
+        }
+        assert!(
+            !recipe.contains("\"item\":") && !recipe.contains("\"tag\":"),
+            "the wood recipe uses the 1.21.1 object-form ingredient: {recipe}"
+        );
+        let logs = tag_values("occultism/tags/item/otherworld_logs");
+        assert!(
+            logs.iter().any(|v| v == "occultism:otherworld_wood"),
+            "the logs tag does not carry the wood: {logs:?}"
+        );
+        let axe = tag_values("minecraft/tags/block/mineable/axe");
+        assert!(
+            axe.iter().any(|v| v == "occultism:otherworld_wood"),
+            "mineable/axe does not carry the wood: {axe:?}"
+        );
+        let lang = asset_text("lang/en_us.json");
+        for needle in [
+            "\"block.occultism.otherworld_wood\": \"Otherworld Wood\"",
+            "\"item.occultism.otherworld_wood\": \"Otherworld Wood\"",
+        ] {
+            assert!(lang.contains(needle), "the lang lost {needle}");
+        }
+        let tab = content("occultism/horizon/creative_tab/spirit_fire.json");
+        assert!(
+            tab.contains("\"occultism:otherworld_wood\""),
+            "the tab does not list occultism:otherworld_wood"
         );
     }
 }

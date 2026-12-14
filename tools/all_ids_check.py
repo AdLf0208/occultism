@@ -9,12 +9,12 @@ assert a made-up id is refused. One PASS line per id, like phase Z's 32 cuts.
 The id set comes from the **artefact**, not the brief:
 
 * `data/occultism/horizon/item/*.json` — explicit item declarations (71);
-* `data/occultism/horizon/block/*.json` — block declarations (60), of which
+* `data/occultism/horizon/block/*.json` — block declarations (61), of which
   the two with `"item": false` have no block item;
-* `data/occultism/horizon/creative_tab/spirit_fire.json` — the tab's 129 ids.
+* `data/occultism/horizon/creative_tab/spirit_fire.json` — the tab's 130 ids.
 
 The giveable set is the union of the explicit item declarations and the block
-items; the harness asserts it equals the creative tab's set exactly (129 ids).
+items; the harness asserts it equals the creative tab's set exactly (130 ids).
 
 The expected default states live in `all_ids_states.json` next to this file.
 They were measured on the previous green package and are cross-checked here
@@ -83,16 +83,16 @@ def enumerate_ids() -> tuple[list[str], list[str], dict[str, dict]]:
     tab = sorted(set(json.loads(TAB.read_text())["items"]))
     if len(explicit) != 71:
         fail(f"enumerated {len(explicit)} explicit item declarations, expected 71")
-    if len(decls) != 60:
-        fail(f"enumerated {len(decls)} block declarations, expected 60")
+    if len(decls) != 61:
+        fail(f"enumerated {len(decls)} block declarations, expected 61")
     if set(giveable) != set(tab):
         fail(
             f"the giveable set ({len(giveable)}) differs from the creative tab ({len(tab)}): "
             f"tab-only={sorted(set(tab) - set(giveable))}, "
             f"declaration-only={sorted(set(giveable) - set(tab))}"
         )
-    if len(giveable) != 129:
-        fail(f"enumerated {len(giveable)} giveable ids, expected 129")
+    if len(giveable) != 130:
+        fail(f"enumerated {len(giveable)} giveable ids, expected 130")
     return giveable, blocks, decls
 
 
