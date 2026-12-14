@@ -32,11 +32,12 @@ pub mod support;
 use std::sync::Arc;
 
 use mod_api::{
-    self, BlockEntityPart, BlockEntityTicksEvent, BlockPart, ContentsChangedEvent, CraftingGrid,
-    CraftingRecipeHandler, CraftingRecipeValue, EntityTickListenedEvent, EntityTickPostEvent, Flow,
-    Hooks, Host, HostSide, InteractionResult, ItemStack, LootDropsEvent, ModContainer,
-    RegisterCommandsEvent, Registrar, RegistrationContext, RightClickBlockEvent,
-    RunModCommandEvent, ServerHost, ToolModifiedStateEvent, UseItemOnEvent, UseWithoutItemEvent,
+    self, BlockEntityPart, BlockEntityTicksEvent, BlockGrowFeatureEvent, BlockPart,
+    ContentsChangedEvent, CraftingGrid, CraftingRecipeHandler, CraftingRecipeValue,
+    EntityTickListenedEvent, EntityTickPostEvent, Flow, Hooks, Host, HostSide, InteractionResult,
+    ItemStack, LevelRandomHost, LootDropsEvent, ModContainer, RegisterCommandsEvent, Registrar,
+    RegistrationContext, RightClickBlockEvent, RunModCommandEvent, ServerHost,
+    ToolModifiedStateEvent, UseItemOnEvent, UseWithoutItemEvent,
 };
 
 /// The serializer the carried `occultism:spirit_fire` files need. The port reads
@@ -225,5 +226,16 @@ impl Hooks for Mod {
     /// chance of a datura seed (upstream's `add_item` loot modifier).
     fn loot_drops(&self, host: &mut dyn ServerHost, event: &mut LootDropsEvent<'_>) {
         support::loot_drops(host, event);
+    }
+
+    /// A sapling is about to grow: ours grow the otherworld tree (upstream's
+    /// `SaplingBlock` -> `tree_otherworld`), scoped by the block at the grown
+    /// position so vanilla saplings keep the feature the engine drew.
+    fn block_grow_feature(
+        &self,
+        level: &mut dyn LevelRandomHost,
+        event: &mut BlockGrowFeatureEvent<'_>,
+    ) -> Flow {
+        support::sapling_grow_feature(level, event)
     }
 }

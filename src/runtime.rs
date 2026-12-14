@@ -33,6 +33,22 @@ pub const STRIP_SOURCES: [&str; 3] = [
     "occultism:otherworld_wood",
 ];
 
+/// The simulated otherworld sapling block id (upstream's plain `SaplingBlock`).
+pub const OTHERWORLD_SAPLING: &str = "occultism:otherworld_sapling";
+/// The configured feature the simulated sapling grows into (`tree_otherworld`).
+pub const OTHERWORLD_TREE_FEATURE: &str = "occultism:tree_otherworld";
+
+/// The feature a growing block at a position grows into, when the block there
+/// is the simulated sapling: upstream's `SaplingBlock` grows `tree_otherworld`
+/// from it, so the growth event is redirected there. Every other block keeps
+/// the feature the engine drew for it. `None` keeps the drawn feature.
+pub fn sapling_grown_feature(block: Option<&str>) -> Option<&'static str> {
+    match block {
+        Some(OTHERWORLD_SAPLING) => Some(OTHERWORLD_TREE_FEATURE),
+        _ => None,
+    }
+}
+
 /// The state name an axe strip of `block` (at `axis`, and `uncovered` for the
 /// natural log) produces, properties preserved: the jar's stripped mapping
 /// keeps the pillar's axis (and the natural log's camouflage state), so the
@@ -4352,25 +4368,23 @@ mod tests {
     // and the simulated leaves table's fortune-sapling branch restored.
 
     #[test]
-    fn the_simulated_otherworld_sapling_copies_the_short_grass_template() {
-        // Declaration: the natural sapling's file minus its state properties
-        // (the simulated sapling carries no `uncovered`; upstream it is a
-        // plain SaplingBlock, here the short_grass class exactly like the
-        // natural one's recorded no-growth deviation).
+    fn the_simulated_otherworld_sapling_copies_the_oak_sapling_template() {
+        // Declaration: upstream the simulated sapling is a plain SaplingBlock,
+        // so it carries on the oak_sapling template (the Sapling class and its
+        // `stage` property come from the template; the engine's sapling growth
+        // then fires and the growth hook redirects it to tree_otherworld).
+        // The natural sapling keeps its short_grass carry (not a SaplingBlock
+        // upstream) and its `uncovered` state.
         let text = content("occultism/horizon/block/otherworld_sapling.json");
-        for needle in [
-            "\"template\": \"minecraft:short_grass\"",
-            "\"sounds\": \"minecraft:short_grass\"",
-            "\"requires_tool\": false",
-        ] {
+        for needle in ["\"template\": \"minecraft:oak_sapling\"", "\"item\": true"] {
             assert!(
                 text.contains(needle),
-                "the simulated sapling does not copy the short_grass template ({needle}): {text}"
+                "the simulated sapling does not copy the oak_sapling template ({needle}): {text}"
             );
         }
         assert!(
             !text.contains("\"uncovered\"") && !text.contains("\"stage\""),
-            "the simulated sapling carries a state it does not have: {text}"
+            "the simulated sapling declares a state of its own (stage comes from the template): {text}"
         );
         // The jar blockstate + models + texture the declaration renders
         // through (the block model already ships for the natural sapling's
@@ -4426,6 +4440,33 @@ mod tests {
             tab.contains("\"occultism:otherworld_sapling\""),
             "the tab does not list occultism:otherworld_sapling"
         );
+    }
+
+    #[test]
+    fn only_the_simulated_sapling_grows_the_otherworld_tree() {
+        // Upstream's SaplingBlock grows tree_otherworld from the simulated
+        // sapling; the growth event for our sapling redirects there, and
+        // every other growing block (vanilla saplings included) keeps the
+        // feature the engine drew for it.
+        assert_eq!(
+            sapling_grown_feature(Some(OTHERWORLD_SAPLING)),
+            Some(OTHERWORLD_TREE_FEATURE),
+            "the simulated sapling must grow the otherworld tree"
+        );
+        for other in [
+            None,
+            Some("minecraft:oak_sapling"),
+            Some("minecraft:dark_oak_sapling"),
+            Some("occultism:otherworld_sapling_natural"),
+            Some("minecraft:short_grass"),
+            Some("occultism:spirit_fire"),
+        ] {
+            assert_eq!(
+                sapling_grown_feature(other),
+                None,
+                "{other:?} must keep the engine's drawn feature"
+            );
+        }
     }
 
     #[test]

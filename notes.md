@@ -4,10 +4,12 @@ Ported from **Occultism 1.225.0** (`occultism-1.21.1-neoforge-1.225.0.jar`, MIT,
 `klikli-dev/occultism` at tag `release/v1.21.1-1.225.0`), Minecraft Java 1.21.1
 NeoForge. The upstream source and the jar were read for behaviour and assets
 only; the Rust is a clean-room rewrite. Local-only until publishing is approved
-(ARCHITECTURE.md §8). Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`),
-mixins **`e59da90…`** (schema 6/native-1); 0.2.3–0.2.18 were built at the retired
-`0a875da` (its SDK assets now answer HTTP 404, so nothing there can be rebuilt),
-and 0.2.0–0.2.2 at `0b14f8a`. The 0.2.19 recut section is at the end of this file.
+(ARCHITECTURE.md §8). Pin **`7ec3f5b`** (SDK `7ec3f5b46c2cd06bff377e8080bffef3e7edff19`),
+mixins **`e59da90…`** (schema 6/native-1); 0.2.19–0.2.23 were built at `11cd443`
+(recut at `7ec3f5b` in 0.2.24, see Slice 23 at the end of this file), 0.2.3–0.2.18
+at the retired `0a875da` (its SDK assets now answer HTTP 404, so nothing there
+can be rebuilt), and 0.2.0–0.2.2 at `0b14f8a`. The 0.2.19 recut section is at the
+end of this file.
 
 Status: **ported-partial** — slice 1 (the spirit-fire conversion loop, with its
 book-free data) and slice 2 (the datura crop and its seed source, §"Slice 2"
@@ -5105,4 +5107,297 @@ assertion that a covered `otherworld_log_natural` reads `uncovered=true`
 within 10 blocks in an offscreen client and stays covered at 11. The
 otherwood family is now complete (all six tag members carried, stripped,
 crafted and proven); pentacle rituals/spirits stay `blocked(rituals)`.
+
+## Third Eye gate (2026-12-14) — audit-only, no version
+
+Pin **`11cd443`** (SDK `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Class **content**, tier **deep**
+(ledger row 362). Licence **MIT** (rank 0), ours on `main`. **No product
+change and no 0.2.24**: the gate shows the reveal has no client block-state
+override surface at this pin to bind to, so the slice is audit-only per the
+brief. The package stays byte-identical 0.2.23 (363,467 B,
+`e28db39398c6e86cd0129451b7247a59513b62fcfaf24ecfb1302303a81fe966`); the
+0.2.23 legs were re-run green on those bytes (see the slice report
+`var/migration/slice-occultism-thirdeye.md`). Gate evidence:
+`ports/_shared/evidence/occultism-thirdeye/gate/` (`gate-verdict.log`,
+`upstream-thirdeye.log`, `pin-surface-grep.log`, `pin-thirdeye-surface.log`,
+`port-state.log`, plus the respawn spot-check `adopt-verify.log`). Upstream
+source was read as an authorised analysis aid at tag
+`release/v1.21.1-1.225.0` (`91de0d2a46e05ce315cc5afd292d266d4f46e7ab`).
+
+### Upstream semantics (corrected vs the brief shorthand)
+
+- **No toggle item and no keybind.** Activation is state, not input:
+  the `third_eye` mob effect present with duration > 1 gives tier-one
+  reveal (`ThirdEyeEffectRenderer.java:144-156`); otherworld goggles worn
+  (helmet or Curios head) or the true-sight staff (offhand or Curios hands)
+  give tier two (`:173-179`, `:194-196`).
+- Effect sources: `otherflower`/`otherflower_natural` flower effect,
+  datura food (70%, 15s), `demons_dream_essence` and `otherworld_essence`
+  (100%, 60s), and brewing (`OccultismPotions.java:37-41`).
+- Client-side only (`isClientSide` and the local player, `:61`). The scan
+  is the cube `betweenClosed(origin +-10 on every axis)` (`:125-126`) —
+  Chebyshev distance, not Euclidean. Reveal writes
+  `uncovered=true` per position on the client level (`:128-133`) and resets
+  to `false` on deactivation (`:107-115`).
+- Tier-one blocks: `otherstone_natural`, `otherrock_natural`,
+  `otherflower_natural`, `otherworld_sapling_natural`,
+  `otherworld_leaves_natural`, `otherworld_log_natural`,
+  `stripped_otherworld_log_natural`. Tier two: `otherglass_natural`,
+  `iesnium_ore_natural`. This port carries four of the tier-one naturals
+  (log, leaves, stripped log, sapling) with `uncovered` states and loot
+  branches (0.2.20/0.2.22).
+- Adjacent server half (not this slice): harvest tier — effect/tool tier
+  at or above the block tier makes the harvest state `uncovered=true` for
+  drops (`IOtherworldBlock.java:51-69`).
+
+### Pin surface at 11cd443 (re-derived per part)
+
+| part | pin surface (measured) | verdict |
+|---|---|---|
+| client-side block-state override without a server write | **absent**. `LevelRef::set_block` takes `&mut dyn ServerHost` only (`mod_api_generated_host.rs:2305`); the only client level write is `set_client_break_progress` (cracks). `block_render_visibility` is keyed by state alone and hides a state; `state_at_viewpoint` answers fluid/fog reads at the camera only; `visuals` pushes rim/light. None can present `uncovered=true` per position/distance, and none can produce the parsed `uncovered=true` readback the brief requires | `blocked(no-client-block-state-override)` |
+| player distance/position read client-side | present generically: `hook:client_tick_post`, `host.local_player()`, entity position/block position, client level block/block_property reads, local-player effect reads | present — no referent could consume it without the override above |
+| toggle input surface | present generically (`register_key_mapping`, `hook:input_key`) but upstream has no keybind or toggle item; toggle-off upstream is effect absence/expiry or goggles/staff removal | present — no jar referent |
+| effect registration | present generically (content `mob_effect` JSON + `EffectsRegistrar::effect_key`); carrying `occultism:third_eye` without the override would ship an inert effect (the familiar-ring precedent: not carried inert) | present — not carried |
+
+So the deliverable is this audit with the 0.2.23 legs kept green. `kind`
+and registry identity are untouched; nothing is published. Sapling growth
+and the familiar slots were not retried: the pin did not move for this
+slice (`11cd443` throughout), and their re-gates belong to the next pin.
+
+### Coverage update (Third Eye gate)
+
+| family | state |
+|---|---|
+| Third Eye reveal (client uncover within 10, covered at 11, toggle-off control) | `blocked(no-client-block-state-override)` — no client-side per-position block-state presentation surface at `11cd443`; the briefed assertions (covered `otherworld_log_natural` reads `uncovered=true` at distance <=10 in an offscreen client, stays covered at 11, effect-off control covered, SELFTEST inverting reveal) are **not** claimed |
+| natural `uncovered` states + loot branches (carried half) | **tested** — NATURAL_ONLY stand-alone and AD inside the full sweep: covered defaults read `uncovered=false`, covered/uncoved breaks drop the oak/otherworld items exactly |
+| sapling growth | unchanged: `blocked(no-sapling-growth-surface)` — pin unmoved for this slice, not retried |
+| familiar slots / ring | unchanged: `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)`, `blocked(no-familiar-ring-item-carried)` — pin unmoved for this slice, not retried |
+| every shipped family (0.2.23) | **tested** — re-run on the unchanged 0.2.23 bytes this slice (forwarded ladder plus launcher build and the in-game AG/AF/NATURAL/SIMULATED/LOOT legs, full A..AG sweep, SELFTEST and no-package control); see the slice report for the captured `EXIT:` lines |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Ladder (Third Eye gate, audit-only)
+
+Package unchanged at 0.2.23 (363,467 B,
+`e28db39398c6e86cd0129451b7247a59513b62fcfaf24ecfb1302303a81fe966`, 726
+entries). Forwarded (`BUILD_LOCAL` unset) first per step: unit **96
+passed** TEST_EXIT:0, clippy CLIPPY_EXIT:0, fmt FMT_EXIT:0, package build
+x2 byte-identical (BUILD1/2_EXIT:0, same sha), check CHECK_EXIT:0, fits
+FITS_EXIT:0 (`11cd443 made for`); `verify-sdk-package.py` 1/1 (package =
+tree). Forwarded failures, exact steps, then scoped-local: launcher build
+`LAUNCHER_EXIT:127` (remote has no `ports/tools/launcher-game.sh`), then
+scoped-local `LAUNCHER_EXIT:0` (tag `native-11cd443-8251cbc7b7e9`); e2e
+forwarded `EXIT:1` (missing absolute horizon-ctl on the remote), then
+scoped-local leased legs — `tools/e2e.sh` names absolute `/home/adlf/...`
+paths (`CLONE=`), so it stays local per the remote-build guard. Legs on
+the unchanged bytes: OTHERWORLDWOOD_ONLY (AG), STRIPPED_ONLY (AF),
+NATURAL_ONLY (AD), SIMULATED_ONLY (AE), LOOT_ONLY (O) and the full A..AG
+sweep each PASS + `EXIT:0` (logs `e2e-*-0.2.23-thirdeye-gate.log`);
+`SELFTEST=1` and the no-package control FAIL + `EXIT:1`. Vision: none —
+no screenshot taken, no visual claim (and no reveal claim to illustrate).
+
+### Next slice
+
+**Re-gate the three standing blocked families at the current working pin
+(`7ec3f5b`, adopted 2026-12-14; this slice finished at `11cd443` as
+briefed and did not recut) before other work**: sapling growth
+(`blocked(no-sapling-growth-surface)`), familiar slots x3 plus ring
+(`blocked(no-mod-slot-registration)` / equip / readback /
+`blocked(no-familiar-ring-item-carried)`), and Third Eye reveal
+(`blocked(no-client-block-state-override)`). Re-derive each surface per
+part from the new SDK first. In-game assertions if a surface lands: grow
+the placed simulated sapling and read the grown trunk (`find-block
+occultism:otherworld_log` parsed count > 0, SELFTEST flip `EXIT:1`);
+equip `occultism:familiar_ring` into a registered slot and read it back
+via `ctl inventory` with a vanilla differential; a covered
+`otherworld_log_natural` reads `uncovered=true` within 10 blocks in an
+offscreen client and stays covered at 11, with the effect-off control
+covered and a SELFTEST flip `EXIT:1`. Pentacle rituals/spirits stay
+`blocked(rituals)`.
+
+## Slice 23 (0.2.24, 2026-12-14) — recut at 7ec3f5b + re-gate: sapling growth lands
+
+Pin **`7ec3f5b46c2cd06bff377e8080bffef3e7edff19`** (SDK `7ec3f5b`, launcher
+0.2.109) + mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. Class
+**content**, tier **deep** (ledger row 345). Licence **MIT** (rank 0), ours on
+`main` → an `Update occultism 0.2.24` publication (orchestrator appends it to
+the retained PR #2113 chain; this slice does not publish). Gate + recut
+evidence: `ports/_shared/evidence/occultism-regate7ec3/gate/` (logged greps
+with the 11cd443→7ec3f5b surface delta, `gate-verdict.log`).
+**Gap lines it comes from:** the Third Eye gate's `### Next slice` above
+(re-gate sapling growth, familiar slots ×3 + ring, Third Eye at `7ec3f5b`)
+and Slice 22's identical standing rows.
+
+### Recut first (0.2.23 @11cd443 → 7ec3f5b, before any family work)
+
+Manifest pin only (`horizon-mod.toml` `[native] horizon`
+`11cd4438…` → `7ec3f5b4…`; version stayed 0.2.23 at this step, `Cargo.toml`
+unchanged). No Rust adaptation was needed: `cargo test` **96 passed** at the
+new pin on the unchanged sources (runtime sha256 `58617dea…` before and
+after), clippy/fmt clean, package build ×2 byte-identical (**363,553 B**,
+sha256 `1f4580c8c848423c6d433643570a6c60c5a5f9d52145a3f378eb4f1cfc437dda` —
+the recut-only bytes, superseded in-tree by the 0.2.24 package below),
+`check` exit 0 (`occultism 0.2.23 (native-mod, …/7ec3f5b…/e59da90…, for
+26.3)`), `fits` `7ec3f5b made for` exit 0 — all forwarded, `BUILD_LOCAL`
+unset (the first forwarded test attempt failed on `--locked` with no
+lockfile in the port, logged, retried forwarded without it). In game on the
+recut bytes (launcher game built with a pin-built `horizon-launcher`
+override — the released 0.2.109 launcher refuses the `calls` asset kind,
+exit 10, logged; the pin-built launcher was compiled from the pin checkout
+in a forwarded slot and used via `HORIZON_LAUNCHER_OVERRIDE`): AG, AF,
+NATURAL, SIMULATED and LOOT legs PASS + `EXIT:0` (LOOT attempt 1 kept: the
+x=234 chunk-load race dropped 0, attempt 2 PASS), the full A..AG sweep PASS
++ `EXIT:0`, `SELFTEST=1` FAIL + `EXIT:1`, no-package control FAIL +
+`EXIT:1`. No screenshot: no visual claim.
+
+### Re-gate verdicts (per family, re-derived at 7ec3f5b)
+
+| family | 7ec3f5b surface (measured) | verdict |
+|---|---|---|
+| sapling growth (`blocked(no-sapling-growth-surface)` @11cd443) | `hook:block_grow_feature` (both pins, identical doc): a sapling about to grow, `feature` replaceable; `LevelRandomHost: LevelHost` reads the block at `event.pos` (`block_state`/`state_block`) in-hook, so the redirect scopes to our sapling; engine path `Class::Sapling` random tick → `advance_tree`/`grow_tree` → `grow_feature_event` → `place_configured_feature` (`horizon-world/level/{tick,growth}.rs` at the pin); the `minecraft:oak_sapling` template carry gives the Sapling class + `stage` (deeperdarker `echo_sapling[stage=0]` in-game precedent); target `occultism:tree_otherworld` already carried | **landed** — simulated sapling only (below). Recorded discrepancy: the 0.2.21 gate searched only the content-docs `random_ticks` wording and missed this hook + template route; the surface exists at 11cd443 too, so the verdict change is the re-derivation, not a pin delta (the new `FeatureType` registration is not needed by this route) |
+| familiar slots ×3 + ring (`blocked(no-mod-slot-registration)` / equip / readback / `blocked(no-familiar-ring-item-carried)`) | Identical at both pins: `ModSlotsServerHost` has only the two mod-dispatched notices (`mod_slot_will_change`/`mod_slot_changed`, "Call this after the mod has written its stack"); `NamedSlotGroup` doc unchanged (storage only, vanilla evaluators only); no slot registrar method. New nearby only: `get_enchantment_level_for` (caller-named hint) and `MenuPart::menu_slot_pickup` (mod menus) — neither registers, equips or reads back a slot | unchanged: `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)`, `blocked(no-familiar-ring-item-carried)` |
+| Third Eye reveal (`blocked(no-client-block-state-override)` @11cd443) | Identical at both pins: `ClientHost` bounds carry no `LevelWriteHost`; client hooks receive `&dyn ClientHost`. `LevelWriteHost::set_block` is implemented over the authoritative `GameLevel` only. `block_render_visibility` hides a state (per-state, not per-position); `state_at_viewpoint` answers camera fluid/fog only; `visuals`/`emissive`/`block_animate_tick` add no per-position state write. No new client-override term in the 7ec3f5b delta | unchanged: `blocked(no-client-block-state-override)` — the briefed parsed assertions (`uncovered=true` ≤10 / covered at 11 / effect-off control) remain unclaimable; the carried `uncovered` states and loot branches stay tested (AD) |
+
+### What landed (sapling growth, 0.2.24)
+
+- **The declaration**: `otherworld_sapling` now carries on the
+  `minecraft:oak_sapling` template (`{"template": ..., "item": true}`, the
+  port's template-only decl shape) instead of `short_grass`: the Sapling
+  class, `stage` property and sapling survival rule come from the template
+  (upstream is a plain `SaplingBlock`). The jar blockstate/model/texture,
+  loot table and item model are unchanged; the default state is now
+  `[stage=0]` (all-ids golden updated, cross-checked against the template).
+- **The redirect** (`src/runtime.rs` pure rule + `src/support.rs` glue + one
+  `Hooks::block_grow_feature` in `src/lib.rs`): when the block at the grown
+  position is `occultism:otherworld_sapling`, the drawn feature is replaced
+  with `occultism:tree_otherworld`; every other growing block (vanilla oak
+  saplings included) keeps the engine's feature. Bonemeal growth takes the
+  same path through the engine (not separately asserted).
+- **One bump**: version 0.2.24 covers recut + sapling growth (the only landed
+  family). The natural sapling is unchanged (not a SaplingBlock upstream;
+  its `uncovered` carry and loot branches stand).
+
+### TDD
+
+- Unit RED (forwarded, `sdk-test-red-sapling.log`): 95 passed, **2 failed**
+  exit 101 — the growth rule stub (`sapling_grown_feature` → `None`) and the
+  old short_grass declaration test. GREEN after rule + declaration:
+  **97 passed** (`sdk-test-0.2.24.log` + final test/clippy rerun).
+- In-game RED (`e2e-sapling-red.log`, declaration landed, hook absent): the
+  placed sapling holds `[stage=0]` at speed 0, then at 400 grows into
+  `minecraft:oak_log[axis=y]` — `FAIL` + `EXIT:1` (engine sapling path fires,
+  feature drawn is oak). GREEN after the hook (no code change between red
+  and green except the hook).
+- Harness defects fixed in this slice (no assertion changed): phase AH
+  initially restored `random_tick_speed 0` before the vanilla-oak poll, so
+  the differential could never grow (attempt 1 kept; poll fixed); the
+  all-ids harness did not know the template's `stage` property (attempt 1 of
+  the full sweep kept; `stage` added to its vanilla template-props table).
+
+### In game (phase AH, verbatim assertions)
+
+```
+== AH: the placed simulated sapling grows tree_otherworld ==
+  placed occultism:otherworld_sapling[stage=0] at x=220 (on dirt)
+  placed minecraft:oak_sapling[stage=0] at x=236 (the vanilla differential)
+  control: both saplings still stage=0 after 100 ticks at random_tick_speed 0
+  the sapling cell grew into occultism:otherworld_log[axis=y]
+  find-block occultism:otherworld_log 8 near the sapling: {"block":"occultism:otherworld_log","count":5,...}
+  grown trunk parsed: occultism:otherworld_log count 5 within 8
+  the vanilla sapling cell grew into minecraft:oak_log[axis=y]
+  find-block minecraft:oak_log 8 near the vanilla sapling: {"block":"minecraft:oak_log","count":22,...}
+  find-block occultism:otherworld_log 8 near the vanilla sapling: {"block":"occultism:otherworld_log","count":0,...}
+  differential: the vanilla sapling grew minecraft:oak_log only (occultism trunk count 0)
+```
+
+`SAPLING_SELFTEST=1`: `FAIL: SAPLING_SELFTEST: the placed sapling grew
+occultism:otherworld_log x6 within 8 blocks …` + `EXIT:1`. SIMULATED_ONLY
+(AE, `[stage=0]` expectation) PASS + `EXIT:0`; the full A..AH sweep PASS +
+`EXIT:0` in the same run (AG/AF/NATURAL/LOOT priors inside it); no-package
+control FAIL + `EXIT:1`. Vision: none — no screenshot taken, no visual
+claim (headless/offscreen ctl only).
+
+### Parity coverage (0.2.24)
+
+| family | state |
+|---|---|
+| recut 0.2.23 @7ec3f5b (all shipped families) | **tested** — AG/AF/NATURAL/SIMULATED/LOOT legs + full A..AG sweep PASS on the recut bytes (363,553 B `1f4580c8…`), SELFTEST/control EXIT:1 |
+| placed simulated sapling growth → `tree_otherworld` trunk | **tested** — AH (`stage=0` hold at speed 0, growth at 400, `find-block occultism:otherworld_log` parsed 5, cell reads the trunk); `SAPLING_SELFTEST=1` EXIT:1 |
+| vanilla differential (redirect scoping) | **tested** — AH (oak sapling grows `minecraft:oak_log` ×22 parsed, occultism trunk 0 at its station) |
+| simulated sapling block/item/loot + fortune branch + generated tree | **tested** — AE in SIMULATED_ONLY and inside A..AH (sapling `[stage=0]` readback, hand break 1) |
+| natural sapling (no growth, `uncovered` reveal) | unchanged deviation: not a SaplingBlock upstream; `uncovered` states + loot branches **tested** in AD |
+| familiar slots ×3 + ring | unchanged: `blocked(no-mod-slot-registration)`, `blocked(no-mod-slot-equip-surface)`, `blocked(no-mod-slot-readback-surface)`, `blocked(no-familiar-ring-item-carried)` — re-derived at 7ec3f5b, surface identical |
+| Third Eye reveal | unchanged: `blocked(no-client-block-state-override)` — re-derived at 7ec3f5b, `ClientHost` still has no `LevelWriteHost` |
+| pentacle rituals, spirits/AI, spirit jobs | unchanged: `blocked(rituals)` |
+| GeckoLib models | unchanged: `blocked(geckolib-format)` |
+| guide book | unchanged: `blocked(no-guide-book-api)` |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+### Ladder (0.2.24)
+
+Package `occultism.hmod` **364,767 B**, SHA-256
+`abbe9d828c1271c80f1a12b231eecef93631f407c7a5c79fdd7e09e6d33224f1`, 726
+entries, declares 0.2.24 at `7ec3f5b`. Forwarded first per step
+(`BUILD_LOCAL` unset; local queue saturated 5/5 with 7-18 waiting at every
+launch, named here): unit red 95/2 → green **97 passed**; clippy exit 0
+(after removing the unused `LevelHost` import the compiler reported);
+fmt check exit 1 → hunks applied by hand → forwarded recheck exit 0;
+package build ×2 forwarded byte-identical; `check` exit 0; `fits`
+`7ec3f5b made for` exit 0; `verify-sdk-package.py` 1/1 (package = tree).
+Launcher builds: forwarded attempt exit 127 each time (fresh logs;
+`launcher-game.sh` is not synced to the remote), released launcher exit 10
+(`calls` refusal, recut attempt logged), then scoped-local with the
+pin-built `HORIZON_LAUNCHER_OVERRIDE` (`native-7ec3f5b-…` exports, exit 0).
+E2E: forwarded attempt `EXIT:1` (absolute horizon-ctl path missing far-side,
+fresh logged) then scoped-local leased legs — `tools/e2e.sh` names absolute
+`/home/adlf/...` paths (`CLONE=`), so it stays local per the remote-build
+guard. Legs: recut AG/AF/NATURAL/SIMULATED/LOOT + full A..AG (above);
+0.2.24 SAPLING_ONLY (attempt 2; attempt 1 kept — the harness speed-restore
+defect), SIMULATED_ONLY, full A..AH sweep (attempt 2; attempt 1 kept — the
+all-ids `stage` harness gap), `SAPLING_SELFTEST=1` and no-package control
+FAIL + `EXIT:1`. Gates: `check-e2e-logs.py occultism-e2e --strict` exit 0
+(174 logs ok), `check-slice.py occultism --strict` exit 0. Vision: none —
+no screenshot taken, no visual claim.
+
+### Changelog (0.2.24)
+
+> **0.2.24 — recut to Horizon 7ec3f5b, and the simulated sapling grows.**
+> The package is re-cut at the new pin (manifest pin only for the recut
+> bytes; no Rust adaptation was needed — 96 tests green unchanged) and the
+> whole in-game sweep re-proves on the new bytes. The placed
+> `otherworld_sapling` now grows in place: carried on the oak-sapling
+> template, its stage advances by random tick and at growth the feature is
+> redirected to `tree_otherworld` by the block at its position, so it
+> becomes the otherworld trunk (parsed `find-block` count 5) while a
+> vanilla oak sapling beside it still grows oak with no occultism trunk.
+> Re-gated at this pin and still blocked with precise symbols: familiar
+> slots (`blocked(no-mod-slot-registration)` / equip / readback — the
+> mod-slot surface is dispatch-only, unchanged) and the Third Eye reveal
+> (`blocked(no-client-block-state-override)` — client hooks still receive
+> no level-write host). Package: 726 entries, **364,767 B**, sha256
+> `abbe9d828c1271c80f1a12b231eecef93631f407c7a5c79fdd7e09e6d33224f1`;
+> check, fits (`7ec3f5b made for`) and the launcher build exit 0, two
+> builds byte-identical, gate 1/1.
+
+### Next slice
+
+**Re-gate familiar slots and Third Eye at the next pin before other work**
+(both re-derived at `7ec3f5b` this slice, surfaces identical to `11cd443`):
+familiar slots ×3 + ring (`blocked(no-mod-slot-registration)` /
+`blocked(no-mod-slot-equip-surface)` / `blocked(no-mod-slot-readback-surface)`
+/ `blocked(no-familiar-ring-item-carried)`) and Third Eye
+(`blocked(no-client-block-state-override)`). If a surface lands, its
+in-game assertions are: equip `occultism:familiar_ring` into a registered
+slot group and read it back through `ctl inventory` with a vanilla
+differential (SELFTEST flip `EXIT:1`); a covered `otherworld_log_natural`
+reads `uncovered=true` within Chebyshev 10 in an offscreen client, stays
+covered at 11, effect-off control covered (SELFTEST flip `EXIT:1`). The
+natural sapling's growth question is closed as upstream-faithful (it is not
+a SaplingBlock; the simulated sapling now grows). Pentacle
+rituals/spirits stay `blocked(rituals)`.
 

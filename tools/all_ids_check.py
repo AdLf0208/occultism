@@ -62,6 +62,7 @@ TEMPLATE_PROPS: dict[str, set[str]] = {
     "axis": {"x", "y", "z"},
     "distance": {"1", "2", "3", "4", "5", "6", "7"},
     "persistent": {"true", "false"},
+    "stage": {"0", "1"},
 }
 # The probe and the assertion share one scratch column in the End arena.
 BLOCK_POS = None  # set from argv: (x, y, z)

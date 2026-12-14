@@ -18,11 +18,12 @@
 use std::sync::{LazyLock, Mutex};
 
 use mod_api::{
-    BlockClick, BlockEntityRef, BlockUpdateFlags, Command, CommandArgumentValue,
-    ContentsChangedEvent, EntityRef, EntityTickListenedEvent, EntityTickPostEvent, Flow, GameMode,
-    Hand, Host, HostBlockStates, HostSide, HostTransaction, Identifier, InteractionResult,
-    ItemStack, LevelRef, LootDropsEvent, PlayerRef, RandomSource, Recipe, RightClickBlockEvent,
-    RunModCommandEvent, ServerHost, Text, ToolAbility, ToolModifiedStateEvent,
+    BlockClick, BlockEntityRef, BlockGrowFeatureEvent, BlockUpdateFlags, Command,
+    CommandArgumentValue, ContentsChangedEvent, EntityRef, EntityTickListenedEvent,
+    EntityTickPostEvent, Flow, GameMode, Hand, Host, HostBlockStates, HostSide, HostTransaction,
+    Identifier, InteractionResult, ItemStack, LevelRandomHost, LevelRef, LootDropsEvent, PlayerRef,
+    RandomSource, Recipe, RightClickBlockEvent, RunModCommandEvent, ServerHost, Text, ToolAbility,
+    ToolModifiedStateEvent,
 };
 
 use crate::runtime::{
@@ -578,6 +579,27 @@ pub fn tool_modified(host: &dyn Host, event: &mut ToolModifiedStateEvent<'_>) ->
     };
     if let Some(state) = host.block_state_id(&name) {
         *event.final_state = Some(state);
+    }
+    Flow::Continue
+}
+
+/// A sapling, azalea, mushroom or fungus at `event.pos` is about to grow the
+/// feature the engine drew for it. Ours is the simulated sapling, which
+/// upstream grows as `tree_otherworld`, so when the block at the position is
+/// the simulated sapling the drawn feature is replaced with the otherworld
+/// tree; every other growing block keeps the engine's answer. The level this
+/// host views is the growing level, so the block read is at the event's own
+/// position.
+pub fn sapling_grow_feature(
+    level: &mut dyn LevelRandomHost,
+    event: &mut BlockGrowFeatureEvent<'_>,
+) -> Flow {
+    let pos = event.pos;
+    let block = level
+        .block_state([pos.x, pos.y, pos.z])
+        .and_then(|state| level.state_block(state).map(str::to_owned));
+    if let Some(feature) = runtime::sapling_grown_feature(block.as_deref()) {
+        *event.feature = Some(feature.to_owned());
     }
     Flow::Continue
 }
