@@ -4969,4 +4969,135 @@ mod tests {
             "the tab does not list occultism:otherworld_wood"
         );
     }
+
+    #[test]
+    fn the_otherworld_logs_join_the_vanilla_logs_tag() {
+        // The jar's `data/minecraft/tags/item/logs.json` adds
+        // `#occultism:otherworld_logs` to vanilla's `minecraft:logs`, so the mod's
+        // logs are valid wherever vanilla reads that tag (the campfire, smoker and
+        // soul campfire recipes). The referenced tag must hold only carried ids:
+        // a vanilla tag naming an unregistered item is a silent hole.
+        let values = tag_values("minecraft/tags/item/logs");
+        assert!(
+            values.iter().any(|v| v == "#occultism:otherworld_logs"),
+            "minecraft:logs does not reference the mod's log tag: {values:?}"
+        );
+        let logs = tag_values("occultism/tags/item/otherworld_logs");
+        assert_eq!(
+            logs.len(),
+            6,
+            "the log tag is the jar's six members: {logs:?}"
+        );
+        for id in &logs {
+            assert!(
+                id.starts_with("occultism:"),
+                "a non-mod id in the log tag: {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_otherworld_logs_burn_in_the_vanilla_logs_that_burn_tag() {
+        // The jar's `data/minecraft/tags/item/logs_that_burn.json` lists the six
+        // otherwood log-family ids explicitly (where its `logs.json` references
+        // the mod's tag), and vanilla's charcoal recipe reads
+        // `#minecraft:logs_that_burn` as its ingredient, so this membership is
+        // what lets the mod's logs smelt into charcoal. The listed set must be
+        // exactly the mod's carried log tag: a vanilla tag naming an
+        // unregistered item is a silent hole.
+        let values = tag_values("minecraft/tags/item/logs_that_burn");
+        assert!(
+            values.iter().all(|v| !v.starts_with('#')),
+            "the jar's logs_that_burn lists ids, not a tag reference: {values:?}"
+        );
+        let mut listed = values.clone();
+        listed.sort();
+        let mut carried = tag_values("occultism/tags/item/otherworld_logs");
+        carried.sort();
+        assert_eq!(
+            listed, carried,
+            "logs_that_burn must list exactly the mod's carried log ids"
+        );
+        for id in &values {
+            assert!(
+                id.starts_with("occultism:"),
+                "a non-mod id in the burning log tag: {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_otherworld_logs_join_the_vanilla_block_log_tags() {
+        // The jar's `data/minecraft/tags/block/logs.json` and `logs_that_burn.json`
+        // both reference `#occultism:otherworld_logs`, and a tag reference inside a
+        // BLOCK tag resolves in the block registry - so the mod's block tag must
+        // travel with them. A reference to a tag the package does not carry is a
+        // silent hole: the predicate then never matches the mod's blocks.
+        for name in ["logs", "logs_that_burn"] {
+            let values = tag_values(&format!("minecraft/tags/block/{name}"));
+            assert!(
+                values.iter().any(|v| v == "#occultism:otherworld_logs"),
+                "minecraft:{name} (block) does not reference the mod's block log tag: {values:?}"
+            );
+        }
+        let blocks = tag_values("occultism/tags/block/otherworld_logs");
+        assert_eq!(
+            blocks.len(),
+            6,
+            "the block log tag is the jar's six members: {blocks:?}"
+        );
+        for id in &blocks {
+            assert!(
+                id.starts_with("occultism:"),
+                "a non-mod id in the block log tag: {id}"
+            );
+        }
+        let mut blocks = blocks;
+        blocks.sort();
+        let mut items = tag_values("occultism/tags/item/otherworld_logs");
+        items.sort();
+        assert_eq!(
+            blocks, items,
+            "the block and item log tags must name the same six ids"
+        );
+    }
+
+    #[test]
+    fn the_saplings_join_the_vanilla_saplings_block_tag() {
+        // The jar's `data/minecraft/tags/block/saplings.json` adds
+        // `#occultism:saplings/otherworld` and `#occultism:saplings/otherworld_natural`
+        // to vanilla's `minecraft:saplings` BLOCK tag. That tag is the one measurable
+        // consumer at this pin: `minecraft:washed_away_by_fluids` references it and
+        // the fluid code reads that (`horizon-world/src/level/fluids.rs`: a block
+        // that can hold the fluid is replaced by it), so the mod's saplings are
+        // washed away by flowing water exactly as vanilla's are. A reference to a
+        // tag the package does not carry is a silent hole: nothing washes.
+        // The ITEM view of `minecraft:saplings` has no consumer at the pin
+        // (`tags.saplings` is never read) and is deliberately not carried.
+        let values = tag_values("minecraft/tags/block/saplings");
+        for reference in [
+            "#occultism:saplings/otherworld",
+            "#occultism:saplings/otherworld_natural",
+        ] {
+            assert!(
+                values.iter().any(|v| v == reference),
+                "minecraft:saplings (block) does not reference {reference}: {values:?}"
+            );
+        }
+        let mut saplings = tag_values("occultism/tags/block/saplings/otherworld");
+        saplings.sort();
+        assert_eq!(
+            saplings,
+            [
+                "occultism:otherworld_sapling",
+                "occultism:otherworld_sapling_natural"
+            ],
+            "the otherworld sapling tag is the jar's two members"
+        );
+        assert_eq!(
+            tag_values("occultism/tags/block/saplings/otherworld_natural"),
+            ["occultism:otherworld_sapling_natural"],
+            "the natural sapling tag is the jar's one member"
+        );
+    }
 }

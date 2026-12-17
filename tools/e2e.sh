@@ -272,13 +272,13 @@ set -Eeuo pipefail
 export LC_ALL=C
 [ -z "${OCC_DEBUG:-}" ] || set -x
 
-CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
-PORT=$CLONE/ports/occultism
+CLONE=${CLONE:-$PWD}
+PORT=${PORT:-$CLONE}
 GAME=${GAME:-}
 CTL=${CTL:-$PORT/target/launcher/horizon-ctl}
 CONTROL_GAME=${CONTROL_GAME:-}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
-# The campaign's /tmp is a 7.5 GB tmpfs; `launcher-game.sh env` exports E2E_TMP
+# The campaign's /tmp is a 7.5 GB tmpfs; `hosted workflow env (gh-slice.sh)` exports E2E_TMP
 # under ~/.cache, so every scratch path here follows it.
 TMP=${E2E_TMP:-/tmp/opencode}
 SOCK=${SOCK:-$TMP/occultism-e2e.sock}
@@ -452,6 +452,24 @@ esac
 # `SAPLING_ONLY=1` launches, lays the arena and runs only phase AH (the placed
 # simulated sapling grows tree_otherworld), then exits 0.
 SAPLING_ONLY=${SAPLING_ONLY:-0}
+# `LOGS_BURN_ONLY=1` launches, lays the arena and runs only phase AJ (the
+# charcoal furnace leg of the item `minecraft:logs_that_burn` tag), then exits 0.
+LOGS_BURN_ONLY=${LOGS_BURN_ONLY:-0}
+# `LOGS_BLOCK_ONLY=1` launches, lays the arena and runs only phase AK (the two
+# vanilla BLOCK log tags through `execute if block`), then exits 0.
+LOGS_BLOCK_ONLY=${LOGS_BLOCK_ONLY:-0}
+# `SAPLINGS_ONLY=1` launches, lays the arena and runs only phase AL (the
+# `minecraft:saplings` block tag: flowing water washes the mod's saplings away),
+# then exits 0.
+SAPLINGS_ONLY=${SAPLINGS_ONLY:-0}
+# `SAPLINGS_NEGATIVE=1` inverts phase AL's first wash probe, so a working
+# package must FAIL that run (the family's counterfactual).
+SAPLINGS_NEGATIVE=${SAPLINGS_NEGATIVE:-0}
+# `SELFTEST=saplingswashed` is that counterfactual as a named SELFTEST leg (the
+# hosted inverted run): phase AL only, first probe inverted, must exit 1.
+case "$SELFTEST" in
+    saplingswashed) SAPLINGS_NEGATIVE=1; SAPLINGS_ONLY=1; SELFTEST=0 ;;
+esac
 # `CONTROL_LEG=1` runs the packaged leg first on the same socket, as 0.2.0/0.2.2 did.
 # The default is a *separate* invocation (`GAME=$CONTROL_GAME`), because a control
 # launch in the same HORIZON_HOME leaves the main game without its log file and the
@@ -2057,6 +2075,77 @@ phase_sapling_growth() {
     echo "  differential: the vanilla sapling grew minecraft:oak_log only (occultism trunk count 0)"
 }
 
+# The `minecraft:logs` item-tag cross-reference (0.2.25): the jar adds
+# `#occultism:otherworld_logs` to vanilla's logs tag, so the mod's logs are valid
+# wherever vanilla reads it. The observable consumer is the campfire recipe
+# (`"L": "#minecraft:logs"`): three oak logs make one (the control that the
+# recipe is live in this build), three otherworld logs make one too (the tag),
+# and three oak planks make nothing (a near miss that is not a log). The driver
+# opens a real table, fills the grid one item per cell and reads the result back.
+phase_vanilla_logs_tag() {
+    echo "== AI: the otherworld logs are minecraft:logs members (a campfire from them) =="
+    end "gamerule random_tick_speed 0"
+    end "difficulty peaceful"
+    end "kill @e[type=!player]"
+    ctl wait 20 >/dev/null
+    end "setblock $CRAFT_X 100 $CRAFT_Z minecraft:stone"
+    ctl wait 4 >/dev/null
+    python3 "$PORT/tools/vanilla_logs_tag.py" "$SOCK" "$CTL" "$CRAFT_X" 101 "$CRAFT_Z" \
+        || fail "the minecraft:logs tag check failed (see the LOGS TAG FAIL line above)"
+    echo "  oak logs and otherworld logs each made a campfire; oak planks made nothing"
+}
+
+# The item `minecraft:logs_that_burn` cross-reference (0.2.26): the jar lists the
+# six otherwood log-family ids explicitly in vanilla's burning-log tag, which the
+# charcoal recipe reads as its ingredient. The furnace leg: one oak log makes
+# charcoal (the control that the recipe is live in this build), one otherworld
+# log makes charcoal too (the tag), and one dirt makes nothing (a near miss
+# that is not a log and does not burn).
+phase_logs_that_burn() {
+    echo "== AJ: the otherworld logs are minecraft:logs_that_burn members (charcoal from them) =="
+    end "gamerule random_tick_speed 0"
+    end "difficulty peaceful"
+    end "kill @e[type=!player]"
+    ctl wait 20 >/dev/null
+    python3 "$PORT/tools/vanilla_logs_that_burn_tag.py" "$SOCK" "$CTL" 230 101 42 \
+        || fail "the minecraft:logs_that_burn tag check failed (see the LOGS BURN FAIL line above)"
+    echo "  oak logs and otherworld logs each smelted into charcoal; dirt made nothing"
+}
+
+# The two vanilla BLOCK log-tag cross-references (0.2.27): the jar references
+# `#occultism:otherworld_logs` from `minecraft:logs` and `minecraft:logs_that_burn`
+# in the BLOCK registry, so the mod's block tag travels with them. The predicate
+# `execute if block <pos> #minecraft:logs run say <marker>` is answered by the
+# server: the marker appears only when the placed block is a tag member. Six
+# probes (three mod logs, oak as the vanilla differential, stone and otherstone
+# as near misses) x three tags; each probe reads the block back first.
+phase_block_log_tags() {
+    echo "== AK: the otherworld logs are minecraft:logs/logs_that_burn block-tag members =="
+    end "gamerule random_tick_speed 0"
+    end "difficulty peaceful"
+    end "kill @e[type=!player]"
+    ctl wait 20 >/dev/null
+    python3 "$PORT/tools/vanilla_logs_block_tag.py" "$SOCK" "$CTL" 240 101 -14 \
+        || fail "the block log-tag check failed (see the LOGS BLOCK FAIL line above)"
+    echo "  the block predicates agree: otherworld logs in both vanilla tags and the mod tag, oak in the vanilla tags only, stone/otherstone in none"
+}
+
+# The `minecraft:saplings` block-tag cross-reference (0.2.28): the jar adds the
+# mod's two sapling tags to vanilla's saplings BLOCK tag, and at this pin that
+# tag is consumed through `minecraft:washed_away_by_fluids` - flowing water
+# replaces a member block. Probes: both mod saplings and oak are washed away;
+# stone and otherstone are kept; the tag predicate separates mod from vanilla.
+phase_saplings_tags() {
+    echo "== AL: the otherworld saplings are minecraft:saplings block-tag members (water washes them) =="
+    end "gamerule random_tick_speed 0"
+    end "difficulty peaceful"
+    end "kill @e[type=!player]"
+    ctl wait 20 >/dev/null
+    SAPLINGS_NEGATIVE=$SAPLINGS_NEGATIVE python3 "$PORT/tools/vanilla_saplings_tag.py" "$SOCK" "$CTL" 238 101 -15 \
+        || fail "the saplings tag check failed (see the SAPLINGS FAIL line above)"
+    echo "  the two mod saplings (and oak) are washed away by flowing water; stone and otherstone are kept; the tag predicates separate mod from vanilla"
+}
+
 # The stonecutting family's control: the ids a game without the package has not
 # got. The real differential (vanilla stone makes no occultism slab) is in the
 # phase itself.
@@ -2382,6 +2471,27 @@ if [ "$SAPLING_ONLY" = 1 ]; then
     exit 0
 fi
 
+# The red/green leg for the burning-log tag: launch, arena, phase AJ only.
+if [ "$LOGS_BURN_ONLY" = 1 ]; then
+    phase_logs_that_burn
+    echo "PASS: the otherworld logs are minecraft:logs_that_burn members: one occultism:otherworld_log + one coal smelt into exactly one minecraft:charcoal in a real furnace with the input gone (as one oak log does), while one minecraft:dirt makes nothing and keeps its stack"
+    exit 0
+fi
+
+# The red/green leg for the block log tags: launch, arena, phase AK only.
+if [ "$LOGS_BLOCK_ONLY" = 1 ]; then
+    phase_block_log_tags
+    echo "PASS: the otherworld logs are minecraft:logs and minecraft:logs_that_burn block-tag members: execute if block answers at a placed occultism:otherworld_log, stripped_otherworld_log and otherworld_wood for both vanilla tags and for #occultism:otherworld_logs, oak_log is in the vanilla tags but not the mod tag, and stone/otherstone are in neither"
+    exit 0
+fi
+
+# The red/green leg for the saplings tags: launch, arena, phase AL only.
+if [ "$SAPLINGS_ONLY" = 1 ]; then
+    phase_saplings_tags
+    echo "PASS: the otherworld saplings are minecraft:saplings block-tag members: flowing water washes occultism:otherworld_sapling and occultism:otherworld_sapling_natural away exactly as it does a vanilla oak sapling, while minecraft:stone and occultism:otherstone are kept; #minecraft:saplings matches the mod saplings and oak, #occultism:saplings/otherworld matches only the mod's, and #occultism:saplings/otherworld_natural only the natural one"
+    exit 0
+fi
+
 echo "== A: the carried ids register (datura item and spirit_fire block) =="
 ctl command "item replace entity @s hotbar.0 with occultism:datura 1" >/dev/null
 ctl wait 4 >/dev/null
@@ -2427,7 +2537,7 @@ summon_item minecraft:feather 3 "$X0.5" 101.0 "$Z_CONVERT.5"
 ctl wait 6 >/dev/null
 [ "$(count_items minecraft:feather 6)" = 0 ] || fail "the feather stack was not converted"
 if [ "$SELFTEST" = 1 ]; then
-    echo "(selftest: asserting 2 awakened feathers instead of 3)"
+    echo "(selftest, must fail: asserting 2 awakened feathers instead of 3)"
     EXPECT=2
 else
     EXPECT=3
@@ -2739,19 +2849,6 @@ ctl command "clear @s" >/dev/null
 # a bare hand is the same path with an empty stack.
 hold 1 minecraft:stick
 ctl wait 4 >/dev/null
-HARVEST_X=$PLANT_X
-# A click can be lost between the client's aim and the server's tick: retry while
-# the crop still reads ripe (a harvest resets it, so a second click is harmless).
-for attempt in 1 2 3; do
-    click_block "$HARVEST_X" "$CROP_Z"
-    HARVESTED=$(state_at "$HARVEST_X" 101 "$CROP_Z")
-    case "$HARVESTED" in "$CROP"*"age=7"*) continue ;; esac
-    break
-done
-case "$HARVESTED" in
-    "$CROP"*"age=0"*) ;;
-    *) fail "the right click left '$HARVESTED', expected $STATE_YOUNG" ;;
-esac
 # The harvest's drops may be picked up while the player moves to the next probe,
 # so the count is the inventory's plus the world's (invariant under pickup).
 # The harvest's drops may move into the inventory while a count runs, so the world
@@ -2768,9 +2865,34 @@ seed_total() {
     world=$(count_items "$SEEDS" 6)
     echo $(( world + $(inv_count "$SEEDS") ))
 }
+HARVEST_X=$PLANT_X
+# A click can be lost between the client's aim and the server's tick: retry while
+# the crop still reads ripe. The old premise "a harvest resets it, so a second
+# click is harmless" was measured false twice (hosted runs 2026-12-16:
+# fruit=2 seeds=6 and fruit=2 seeds=3), so a retry only happens while no fruit
+# has dropped yet.
+for attempt in 1 2 3; do
+    click_block "$HARVEST_X" "$CROP_Z"
+    HARVESTED=$(state_at "$HARVEST_X" 101 "$CROP_Z")
+    echo "    harvest attempt $attempt: state=$HARVESTED fruit so far=$(fruit_total)" >&2
+    case "$HARVESTED" in
+        "$CROP"*"age=7"*)
+            if [ "$(fruit_total)" = 0 ]; then continue; fi
+            echo "    the crop still reads ripe but the drops are there: not clicking again" >&2
+            ;;
+    esac
+    break
+done
+# The state read can lag the server by a tick: assert the state as it is now.
+HARVESTED=$(state_at "$HARVEST_X" 101 "$CROP_Z")
+case "$HARVESTED" in
+    "$CROP"*"age=0"*) ;;
+    *) fail "the right click left '$HARVESTED', expected $STATE_YOUNG" ;;
+esac
 FRUIT=$(fruit_total)
 SEED_DROPS=$(seed_total)
 echo "  before the assertions: fruit=$FRUIT seeds=$SEED_DROPS (state $(state_at "$HARVEST_X" 101 "$CROP_Z"))"
+echo "  neighbour crop at x=$((HARVEST_X - 1)): $(state_at $((HARVEST_X - 1)) 101 "$CROP_Z")"
 echo "  inventory: $(ctl inventory | jq -c '.counts')"
 echo "  item entities within 6: $(ctl entities 6 item | jq -c '[.entities[] | select(.kind == "item") | {item:.item.item,count:.item.count}]')"
 if [ "$NEGATIVE" = 1 ]; then
@@ -2951,6 +3073,14 @@ phase_loot
 
 phase_craft
 
+phase_vanilla_logs_tag
+
+phase_logs_that_burn
+
+phase_block_log_tags
+
+phase_saplings_tags
+
 phase_building
 
 phase_bricks
@@ -2987,4 +3117,4 @@ phase_otherworld_wood
 
 phase_sapling_growth
 
-echo "PASS: spirit fire lights from datura and flint and steel, converts a 3-feather stack into exactly 3 awakened feathers with the recipe table read from the carried data (27 of 27 rules), leaves an unmatched item alone, keeps a feather on plain stone, takes its colour from a gold chalk, and ignores datura two blocks away; /occultism info is operator-only, answers a non-fire position without naming a block and is refused to a level-0 LAN guest while /occultism recipes still answers it; a spectator's chalk and lighter change nothing and consume no datura, while a survival player's do; the datura crop binds ages 0..7, occultism:datura_seeds plant it on farmland (and not on stone), it ripens by random tick, a right click harvests a ripe crop into exactly 1 fruit and at least 1 seed and replants it while a young one is left alone, mining the crop gives the carried loot table's two branches, and short grass broken with shears rolls its own loot and never the jar's 2% seed; and the four carried block loot tables give otherstone and otherrock nothing to a bare hand, exactly one othercobblestone/othercobblerock to a wooden pickaxe and themselves to a silk-touch pickaxe, and one otherflower and one natural sapling to a bare hand; and the two carried crafting recipes craft at a real table: a 3x3 grid of datura fruit, of datura seed and a mixed fruit/seed grid each make exactly one occultism:demons_dream_essence with every ingredient consumed, nine dirt and eight fruit with one dirt make nothing, and the shapeless awakened feather + purified ink + taboo book make one occultism:book_of_binding_empty; and the six carried otherstone/otherrock building recipes craft at a real table (six slabs from three stones in the middle row, four stairs, six walls, every ingredient consumed, three dirt making nothing) and each block reads its stone template's default state, drops nothing to a bare hand and exactly one of itself to a wooden pickaxe, two walls connect, and a double slab drops two; and the twelve bricks-tier blocks work the same way: their ten grids craft at a real table with every ingredient consumed (four dirt in the same 2x2 and three stones one cell short make nothing), a chain in one table turns twelve stones into bricks, six bricks into four stairs, three bricks into six slabs and two slabs into one chiseled block, the cracked pair smelts in a real furnace while a fuel-less furnace stays idle, all twelve read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a brick wall pair connects, and a double brick slab drops two; and the eight polished-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four polished blocks in the 2x2 and four dirt make nothing), the polished pair smelts in a real furnace (one raw stone + one coal makes exactly one polished block and consumes the input, while a fuel-less furnace stays idle), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a polished wall pair connects, a double polished slab drops two, and polished_otherrock_slab (the table the jar omits) drops one; and the eight cobblestone-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four cobble blocks in the 2x2 and four dirt make nothing), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a cobble wall pair connects, a double cobble slab drops two, othercobblerock_slab (the table the jar omits) drops one, and the raw stones drop one othercobblestone/othercobblerock without silk touch and keep themselves with it; and the four redstone-pair blocks work the same way: one stone in a real table makes one button and two stones in one row make one pressure plate (every ingredient consumed, while a cobble button grid and a cobble plate grid make nothing and one stone in the plate grid makes the button rather than the plate), the cobble block smelts back into the stone in a real furnace at 200 ticks and 0.5 experience while a fuel-less furnace stays idle, each block reads its template's default state and drops exactly one of itself to a bare hand and one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential), each plate reads powered=true under the player and false after stepping off, and each button reads powered=true after a click, is still pressed ten ticks later and false after its press duration; and the frames and pedestals work the same way: eight stones in a ring make one occultism:otherstone_frame or occultism:otherrock_frame (items, given and refused by /setblock), five slabs + one stone make one occultism:otherstone_pedestal or occultism:otherstone_pedestal_silver (whose file is otherrock_pedestal.json), every ingredient is consumed, a ninth stone in the frame's hole and one slab short of the pedestal make nothing, and each pedestal reads its state, drops nothing to a bare hand and exactly one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential); and the six sacrificial bowls work end to end: their grids make one bowl each with every ingredient consumed (four stones and seven gold making nothing), each of the six places and reads back, a damaged diamond sword goes into a plain and a golden bowl and comes back to an empty hand with its component after being read through the block entity, five dirt put exactly one in the bowl and leave four in the hand, breaking a full bowl drops the bowl and spills its stack, a feather in a plain bowl over spirit fire becomes an awakened feather while a golden bowl leaves it a feather, a sneaking click changes nothing, and every bowl drops one to a bare hand and one to a wooden pickaxe with otherstone's hand break at nothing; and the 17 impure-chalk recipes craft at a real table: each grid makes its impure chalk with every ingredient consumed and the grid emptied, the nested chalk base resolves through both burnt stones and every tag-keyed cell through its member (no 'invalid ingredient' in the game log), a pink grid with dirt for one demonic meat and a two-column chalk-base grid with no otherworld wood make nothing, and the polished pair smelts into burnt otherstone/otherrock in a real furnace (200 ticks, 0.15 experience) while a fuel-less one stays idle; and all 32 carried stonecutting recipes cut at a real stonecutter: every ingredient fed into slot 600, its occultism:stonecutting/<stem> offer selected by a GUI cell click, slot 650's output id and count asserted with the input consumed, a different selected cell yields a different result, and vanilla stone offers no occultism recipe; every declared id is in game too: all 130 item ids give exactly one stack of their own id, all 61 block ids read their declared default state, and a made-up occultism id is refused as an item and as a block; and the natural otherwood family works end to end: the natural log/leaves place at their exact uncovered=false defaults, covered breaks drop exactly one oak log/leaves and uncovered breaks drop exactly one otherworld log/leaves, the simulated pair drops itself, an otherworld log converts to otherworld_ashes in spirit fire while a vanilla oak log stays, and a fresh Overworld world grows the camouflaged tree in stronghold-biased biomes; and the simulated otherworld family works end to end: otherworld_sapling places on dirt and drops exactly itself, the simulated leaves drop exactly themselves to shears and roll the sapling under fortune III (parsed over 64 breaks, no leaves) while vanilla oak leaves drop exactly oak_leaves to shears, and a fresh Overworld world grows the simulated tree in the same biomes (find-block occultism:otherworld_log, parsed count > 0); and the stripped otherwood family works end to end: an axe strips the simulated log to stripped_otherworld_log and the natural log to stripped_otherworld_log_natural with axis and uncovered preserved (exact states read back), each stripped block breaks for exactly one item (covered natural stripped drops minecraft:stripped_oak_log, uncovered drops the stripped otherworld log), vanilla oak strips to minecraft:stripped_oak_log under the same axe, and four stripped logs craft three stripped_otherworld_wood at a real table with every ingredient consumed; and the unstripped otherworld_wood works end to end: an axe strips a placed otherworld_wood[axis=z] in survival to exactly occultism:stripped_otherworld_wood[axis=z], a fresh wood breaks by hand for exactly one of itself, vanilla oak_wood strips to minecraft:stripped_oak_wood under the same axe, and four otherworld logs craft three otherworld_wood at a real table with every ingredient consumed; and the placed simulated sapling grows in place: at [stage=0] it holds at random_tick_speed 0 and at 400 grows into occultism:otherworld_log (find-block parsed > 0) while a vanilla oak sapling beside it grows minecraft:oak_log with no occultism trunk"
+echo "PASS: spirit fire lights from datura and flint and steel, converts a 3-feather stack into exactly 3 awakened feathers with the recipe table read from the carried data (27 of 27 rules), leaves an unmatched item alone, keeps a feather on plain stone, takes its colour from a gold chalk, and ignores datura two blocks away; /occultism info is operator-only, answers a non-fire position without naming a block and is refused to a level-0 LAN guest while /occultism recipes still answers it; a spectator's chalk and lighter change nothing and consume no datura, while a survival player's do; the datura crop binds ages 0..7, occultism:datura_seeds plant it on farmland (and not on stone), it ripens by random tick, a right click harvests a ripe crop into exactly 1 fruit and at least 1 seed and replants it while a young one is left alone, mining the crop gives the carried loot table's two branches, and short grass broken with shears rolls its own loot and never the jar's 2% seed; and the four carried block loot tables give otherstone and otherrock nothing to a bare hand, exactly one othercobblestone/othercobblerock to a wooden pickaxe and themselves to a silk-touch pickaxe, and one otherflower and one natural sapling to a bare hand; and the two carried crafting recipes craft at a real table: a 3x3 grid of datura fruit, of datura seed and a mixed fruit/seed grid each make exactly one occultism:demons_dream_essence with every ingredient consumed, nine dirt and eight fruit with one dirt make nothing, and the shapeless awakened feather + purified ink + taboo book make one occultism:book_of_binding_empty; and the six carried otherstone/otherrock building recipes craft at a real table (six slabs from three stones in the middle row, four stairs, six walls, every ingredient consumed, three dirt making nothing) and each block reads its stone template's default state, drops nothing to a bare hand and exactly one of itself to a wooden pickaxe, two walls connect, and a double slab drops two; and the twelve bricks-tier blocks work the same way: their ten grids craft at a real table with every ingredient consumed (four dirt in the same 2x2 and three stones one cell short make nothing), a chain in one table turns twelve stones into bricks, six bricks into four stairs, three bricks into six slabs and two slabs into one chiseled block, the cracked pair smelts in a real furnace while a fuel-less furnace stays idle, all twelve read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a brick wall pair connects, and a double brick slab drops two; and the eight polished-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four polished blocks in the 2x2 and four dirt make nothing), the polished pair smelts in a real furnace (one raw stone + one coal makes exactly one polished block and consumes the input, while a fuel-less furnace stays idle), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a polished wall pair connects, a double polished slab drops two, and polished_otherrock_slab (the table the jar omits) drops one; and the eight cobblestone-tier blocks work the same way: their six grids craft at a real table with every ingredient consumed (four cobble blocks in the 2x2 and four dirt make nothing), all eight read their stone template's default state, drop nothing to a bare hand and exactly one to a wooden pickaxe, a cobble wall pair connects, a double cobble slab drops two, othercobblerock_slab (the table the jar omits) drops one, and the raw stones drop one othercobblestone/othercobblerock without silk touch and keep themselves with it; and the four redstone-pair blocks work the same way: one stone in a real table makes one button and two stones in one row make one pressure plate (every ingredient consumed, while a cobble button grid and a cobble plate grid make nothing and one stone in the plate grid makes the button rather than the plate), the cobble block smelts back into the stone in a real furnace at 200 ticks and 0.5 experience while a fuel-less furnace stays idle, each block reads its template's default state and drops exactly one of itself to a bare hand and one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential), each plate reads powered=true under the player and false after stepping off, and each button reads powered=true after a click, is still pressed ten ticks later and false after its press duration; and the frames and pedestals work the same way: eight stones in a ring make one occultism:otherstone_frame or occultism:otherrock_frame (items, given and refused by /setblock), five slabs + one stone make one occultism:otherstone_pedestal or occultism:otherstone_pedestal_silver (whose file is otherrock_pedestal.json), every ingredient is consumed, a ninth stone in the frame's hole and one slab short of the pedestal make nothing, and each pedestal reads its state, drops nothing to a bare hand and exactly one to a wooden pickaxe (otherstone's hand break dropping nothing, the differential); and the six sacrificial bowls work end to end: their grids make one bowl each with every ingredient consumed (four stones and seven gold making nothing), each of the six places and reads back, a damaged diamond sword goes into a plain and a golden bowl and comes back to an empty hand with its component after being read through the block entity, five dirt put exactly one in the bowl and leave four in the hand, breaking a full bowl drops the bowl and spills its stack, a feather in a plain bowl over spirit fire becomes an awakened feather while a golden bowl leaves it a feather, a sneaking click changes nothing, and every bowl drops one to a bare hand and one to a wooden pickaxe with otherstone's hand break at nothing; and the 17 impure-chalk recipes craft at a real table: each grid makes its impure chalk with every ingredient consumed and the grid emptied, the nested chalk base resolves through both burnt stones and every tag-keyed cell through its member (no 'invalid ingredient' in the game log), a pink grid with dirt for one demonic meat and a two-column chalk-base grid with no otherworld wood make nothing, and the polished pair smelts into burnt otherstone/otherrock in a real furnace (200 ticks, 0.15 experience) while a fuel-less one stays idle; and all 32 carried stonecutting recipes cut at a real stonecutter: every ingredient fed into slot 600, its occultism:stonecutting/<stem> offer selected by a GUI cell click, slot 650's output id and count asserted with the input consumed, a different selected cell yields a different result, and vanilla stone offers no occultism recipe; every declared id is in game too: all 130 item ids give exactly one stack of their own id, all 61 block ids read their declared default state, and a made-up occultism id is refused as an item and as a block; and the natural otherwood family works end to end: the natural log/leaves place at their exact uncovered=false defaults, covered breaks drop exactly one oak log/leaves and uncovered breaks drop exactly one otherworld log/leaves, the simulated pair drops itself, an otherworld log converts to otherworld_ashes in spirit fire while a vanilla oak log stays, and a fresh Overworld world grows the camouflaged tree in stronghold-biased biomes; and the simulated otherworld family works end to end: otherworld_sapling places on dirt and drops exactly itself, the simulated leaves drop exactly themselves to shears and roll the sapling under fortune III (parsed over 64 breaks, no leaves) while vanilla oak leaves drop exactly oak_leaves to shears, and a fresh Overworld world grows the simulated tree in the same biomes (find-block occultism:otherworld_log, parsed count > 0); and the stripped otherwood family works end to end: an axe strips the simulated log to stripped_otherworld_log and the natural log to stripped_otherworld_log_natural with axis and uncovered preserved (exact states read back), each stripped block breaks for exactly one item (covered natural stripped drops minecraft:stripped_oak_log, uncovered drops the stripped otherworld log), vanilla oak strips to minecraft:stripped_oak_log under the same axe, and four stripped logs craft three stripped_otherworld_wood at a real table with every ingredient consumed; and the unstripped otherworld_wood works end to end: an axe strips a placed otherworld_wood[axis=z] in survival to exactly occultism:stripped_otherworld_wood[axis=z], a fresh wood breaks by hand for exactly one of itself, vanilla oak_wood strips to minecraft:stripped_oak_wood under the same axe, and four otherworld logs craft three otherworld_wood at a real table with every ingredient consumed; and the placed simulated sapling grows in place: at [stage=0] it holds at random_tick_speed 0 and at 400 grows into occultism:otherworld_log (find-block parsed > 0) while a vanilla oak sapling beside it grows minecraft:oak_log with no occultism trunk; and the otherworld logs are minecraft:logs members: three otherworld logs make a campfire at a real table (as three oak logs do) while three oak planks make nothing; and the otherworld logs are minecraft:logs_that_burn members: one otherworld log + one coal smelt into exactly one minecraft:charcoal in a real furnace with the input gone (as one oak log does) while one minecraft:dirt makes nothing and keeps its stack; and the otherworld logs are minecraft:logs and minecraft:logs_that_burn block-tag members: execute if block answers at a placed otherworld log, stripped log and wood for both vanilla tags and for the mod tag, oak is in the vanilla tags but not the mod tag, and stone and otherstone are in neither; and the otherworld saplings are minecraft:saplings block-tag members: flowing water washes both mod saplings away exactly as it does a vanilla oak sapling while stone and otherstone are kept, and #occultism:saplings/otherworld[_natural] name only the mod's saplings"
