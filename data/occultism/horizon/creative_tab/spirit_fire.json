@@ -130,7 +130,8 @@
     "occultism:dark_copper_sacrificial_bowl",
     "occultism:golden_sacrificial_bowl",
     "occultism:dark_golden_sacrificial_bowl",
-    "occultism:otherstone_tablet"
+    "occultism:otherstone_tablet",
+    "occultism:familiar_ring"
   ],
   "title": "itemGroup.occultism"
 }

@@ -15,15 +15,18 @@
 //! each item entity's own tick, which is where vanilla's `Entity.checkInsideBlocks` calls
 //! `entityInside` for upstream.
 
-use std::sync::{LazyLock, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use mod_api::{
-    BlockClick, BlockEntityRef, BlockGrowFeatureEvent, BlockUpdateFlags, Command,
+    AttachmentType, BlockClick, BlockEntityRef, BlockGrowFeatureEvent, BlockUpdateFlags, Command,
     CommandArgumentValue, ContentsChangedEvent, EntityRef, EntityTickListenedEvent,
-    EntityTickPostEvent, Flow, GameMode, Hand, Host, HostBlockStates, HostSide, HostTransaction,
-    Identifier, InteractionResult, ItemStack, LevelRandomHost, LevelRef, LootDropsEvent, PlayerRef,
-    RandomSource, Recipe, RightClickBlockEvent, RunModCommandEvent, ServerHost, Text, ToolAbility,
-    ToolModifiedStateEvent,
+    EntityTickPostEvent, Flow, GameMode, Hand, Holder, Host, HostBlockStates, HostSide,
+    HostTransaction, ITEM_STACKS, Identifier, InteractionResult, InventorySlot,
+    InventorySlotDefinition, ItemResource, ItemStack, LevelRandomHost, LevelRef, LootDropsEvent,
+    ModPlace, PlaceProvider, PlayerRef, RandomSource, Recipe, Registrar, RightClickBlockEvent,
+    RunModCommandEvent, ServerHost, StackList, Text, ToolAbility, ToolModifiedStateEvent,
+    Transaction,
 };
 
 use crate::runtime::{
@@ -45,7 +48,197 @@ const HARVEST_EXHAUSTION: f32 = 0.005;
 /// `/occultism info` for a missing position.
 const INFO_USAGE: &str = "usage: /occultism info <x> <y> <z>";
 /// `/occultism` with no recognised subcommand.
-const USAGE: &str = "usage: /occultism info <x> <y> <z> | /occultism recipes";
+const USAGE: &str = "usage: /occultism info <x> <y> <z> | /occultism recipes | /occultism slots";
+
+/// The per-player familiar slot store on the player's saved attachments: one
+/// `StackList<ItemResource>` entry per `runtime::FAMILIAR_SLOTS` index, saved
+/// with the item-stack codec and journaled by the game's transaction system.
+static FAMILIAR_STORE: AttachmentType<StackList<ItemResource>> = AttachmentType {
+    namespace: "occultism",
+    name: "familiar_slots",
+    default: no_familiar_slots,
+    codec: Some(ITEM_STACKS),
+    copy_on_death: false,
+    sync: false,
+};
+
+fn no_familiar_slots() -> StackList<ItemResource> {
+    Vec::new()
+}
+
+/// Maps the provider's place key (derived from the player UUID) back to the
+/// UUID so `PlaceProvider::stack`/`insert`/`extract` can find the attachment.
+static FAMILIAR_KEYS: LazyLock<Mutex<HashMap<u64, u128>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The Curios-shaped slots each hold one stack; 64 is the vanilla/Curios slot
+/// handler's default limit (the familiar ring itself is `max_stack_size` 1).
+const FAMILIAR_SLOT_LIMIT: u32 = 64;
+
+fn familiar_key(uuid: u128) -> u64 {
+    (uuid as u64) ^ ((uuid >> 64) as u64)
+}
+
+fn remember_player(uuid: u128) -> u64 {
+    let key = familiar_key(uuid);
+    FAMILIAR_KEYS
+        .lock()
+        .expect("occultism familiar keys poisoned")
+        .insert(key, uuid);
+    key
+}
+
+fn player_of_key(key: u64) -> Option<u128> {
+    FAMILIAR_KEYS
+        .lock()
+        .expect("occultism familiar keys poisoned")
+        .get(&key)
+        .copied()
+}
+
+fn familiar_slots_of(host: &mut dyn ServerHost, uuid: u128) -> StackList<ItemResource> {
+    FAMILIAR_STORE
+        .get_existing(host.attachments(), Holder::Player(uuid))
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+fn store_familiar_slots(
+    host: &mut dyn ServerHost,
+    uuid: u128,
+    mut slots: StackList<ItemResource>,
+) -> bool {
+    while slots.last().is_some_and(Option::is_none) {
+        slots.pop();
+    }
+    if slots.iter().all(Option::is_none) {
+        FAMILIAR_STORE
+            .remove(host.attachments(), Holder::Player(uuid))
+            .is_ok()
+    } else {
+        FAMILIAR_STORE
+            .set(host.attachments(), Holder::Player(uuid), slots)
+            .is_ok()
+    }
+}
+
+/// The item place behind one familiar slot (`ItemPlace::Mod { provider: slot id }`).
+struct FamiliarPlace {
+    index: usize,
+}
+
+impl PlaceProvider for FamiliarPlace {
+    fn stack(&self, host: &mut dyn ServerHost, key: u64) -> Option<ItemStack> {
+        let uuid = player_of_key(key)?;
+        let slots = familiar_slots_of(host, uuid);
+        let (resource, count) = slots.get(self.index)?.as_ref()?.clone();
+        resource.to_stack(count)
+    }
+
+    fn insert(
+        &self,
+        host: &mut dyn ServerHost,
+        _tx: &Transaction,
+        key: u64,
+        resource: &ItemResource,
+        amount: u32,
+    ) -> u32 {
+        let Some(uuid) = player_of_key(key) else {
+            return 0;
+        };
+        let slot_id = runtime::FAMILIAR_SLOTS[self.index].id;
+        let item_id = resource.as_stack().item().id(&*host);
+        if !runtime::familiar_slot_accepts(slot_id, &item_id) {
+            return 0;
+        }
+        let mut slots = familiar_slots_of(host, uuid);
+        if slots.len() <= self.index {
+            slots.resize(self.index + 1, None);
+        }
+        let have = match &slots[self.index] {
+            Some((held, count)) if held == resource => *count,
+            Some(_) => return 0,
+            None => 0,
+        };
+        let put = amount.min(FAMILIAR_SLOT_LIMIT.saturating_sub(have));
+        if put == 0 {
+            return 0;
+        }
+        slots[self.index] = Some((resource.clone(), have + put));
+        if store_familiar_slots(host, uuid, slots) {
+            put
+        } else {
+            0
+        }
+    }
+
+    fn extract(
+        &self,
+        host: &mut dyn ServerHost,
+        _tx: &Transaction,
+        key: u64,
+        resource: &ItemResource,
+        amount: u32,
+    ) -> u32 {
+        let Some(uuid) = player_of_key(key) else {
+            return 0;
+        };
+        let mut slots = familiar_slots_of(host, uuid);
+        let Some((held, have)) = slots
+            .get(self.index)
+            .and_then(|entry| entry.as_ref())
+            .cloned()
+        else {
+            return 0;
+        };
+        if held != *resource {
+            return 0;
+        }
+        let took = amount.min(have);
+        if took == 0 {
+            return 0;
+        }
+        let left = have - took;
+        slots[self.index] = (left > 0).then_some((held, left));
+        if store_familiar_slots(host, uuid, slots) {
+            took
+        } else {
+            0
+        }
+    }
+}
+
+/// One registered player inventory slot: `place` names the player's attachment
+/// place, `may_place` enforces the jar's Curios tag acceptance.
+struct FamiliarInventorySlot {
+    index: usize,
+}
+
+impl InventorySlot for FamiliarInventorySlot {
+    fn place(&self, _host: &mut dyn ServerHost, player: PlayerRef) -> Option<ModPlace> {
+        let key = remember_player(player.uuid());
+        Some(ModPlace::new(runtime::FAMILIAR_SLOTS[self.index].id, key))
+    }
+
+    fn may_place(&self, host: &dyn Host, _player: PlayerRef, stack: &ItemStack) -> bool {
+        let slot_id = runtime::FAMILIAR_SLOTS[self.index].id;
+        runtime::familiar_slot_accepts(slot_id, &stack.item().id(host))
+    }
+}
+
+/// Register the jar's five player Curios slots on the pin's inventory-slot
+/// surface: one PlaceProvider per slot and the slot definition itself (its
+/// position from the jar's layout). Registration order is the readout/slot
+/// number order (2000 = ring, 2001/2002 = hands, 2003 = head, 2004 = belt).
+pub fn register_familiar_slots(r: &mut dyn Registrar) {
+    for (index, slot) in runtime::FAMILIAR_SLOTS.iter().enumerate() {
+        r.place_provider(slot.id, Arc::new(FamiliarPlace { index }));
+        let definition = InventorySlotDefinition::new(Arc::new(FamiliarInventorySlot { index }))
+            .with_position(slot.position);
+        let _ = r.inventory_slot(slot.id, definition);
+    }
+}
 
 /// The recipe table as it is loaded now.
 struct Cached {
@@ -648,6 +841,7 @@ pub fn declare_commands(commands: &mut Vec<Command>) {
         runtime::INFO_LEVEL,
     ));
     commands.push(Command::new("occultism recipes"));
+    commands.push(Command::new("occultism slots"));
 }
 
 /// Run one of the commands above and take it.
@@ -729,6 +923,25 @@ pub fn run_command(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>
                 "Spirit fire recipes: {rules} rules, {files} files, {items} items, {skipped} skipped."
             )
         }
+        Some("slots") => match event.command.player() {
+            None => "occultism slots: a player is required".to_owned(),
+            Some(player) => {
+                let slots = familiar_slots_of(host, player.uuid());
+                let contents: Vec<Option<(String, u32)>> = (0..runtime::FAMILIAR_SLOTS.len())
+                    .map(|index| {
+                        slots
+                            .get(index)
+                            .and_then(|entry| entry.as_ref())
+                            .map(|(resource, count)| (resource.item().id(&*host), *count))
+                    })
+                    .collect();
+                let borrowed: Vec<Option<(&str, u32)>> = contents
+                    .iter()
+                    .map(|entry| entry.as_ref().map(|(item, count)| (item.as_str(), *count)))
+                    .collect();
+                runtime::familiar_slots_line(&borrowed)
+            }
+        },
         _ => USAGE.to_owned(),
     };
     let _ = host.commands().feedback(Text::literal(line));
@@ -792,6 +1005,14 @@ mod tests {
         assert_eq!(
             recipes.level, 0,
             "the recipe table names no world state, so it stays a player command"
+        );
+        let slots = commands
+            .iter()
+            .find(|command| command.usage.starts_with("occultism slots"))
+            .expect("slots is declared");
+        assert_eq!(
+            slots.level, 0,
+            "a player reads only their own familiar slots"
         );
     }
 }

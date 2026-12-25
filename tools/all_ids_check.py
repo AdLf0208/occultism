@@ -8,13 +8,13 @@ assert a made-up id is refused. One PASS line per id, like phase Z's 32 cuts.
 
 The id set comes from the **artefact**, not the brief:
 
-* `data/occultism/horizon/item/*.json` — explicit item declarations (71);
+* `data/occultism/horizon/item/*.json` — explicit item declarations (72);
 * `data/occultism/horizon/block/*.json` — block declarations (61), of which
   the two with `"item": false` have no block item;
-* `data/occultism/horizon/creative_tab/spirit_fire.json` — the tab's 130 ids.
+* `data/occultism/horizon/creative_tab/spirit_fire.json` — the tab's 131 ids.
 
 The giveable set is the union of the explicit item declarations and the block
-items; the harness asserts it equals the creative tab's set exactly (130 ids).
+items; the harness asserts it equals the creative tab's set exactly (131 ids).
 
 The expected default states live in `all_ids_states.json` next to this file.
 They were measured on the previous green package and are cross-checked here
@@ -82,8 +82,8 @@ def enumerate_ids() -> tuple[list[str], list[str], dict[str, dict]]:
     no_item = [f"occultism:{stem}" for stem, d in decls.items() if d.get("item") is False]
     giveable = sorted(explicit | {b for b in blocks if b not in no_item})
     tab = sorted(set(json.loads(TAB.read_text())["items"]))
-    if len(explicit) != 71:
-        fail(f"enumerated {len(explicit)} explicit item declarations, expected 71")
+    if len(explicit) != 72:
+        fail(f"enumerated {len(explicit)} explicit item declarations, expected 72")
     if len(decls) != 61:
         fail(f"enumerated {len(decls)} block declarations, expected 61")
     if set(giveable) != set(tab):
@@ -92,8 +92,8 @@ def enumerate_ids() -> tuple[list[str], list[str], dict[str, dict]]:
             f"tab-only={sorted(set(tab) - set(giveable))}, "
             f"declaration-only={sorted(set(giveable) - set(tab))}"
         )
-    if len(giveable) != 130:
-        fail(f"enumerated {len(giveable)} giveable ids, expected 130")
+    if len(giveable) != 131:
+        fail(f"enumerated {len(giveable)} giveable ids, expected 131")
     return giveable, blocks, decls
 
 
@@ -196,8 +196,8 @@ def main() -> int:
     if not probe:
         states = load_states(blocks, decls)
     print(
-        f"enumerated {len(items)} giveable item ids (71 explicit items + "
-        f"{len(items) - 71} block items) and {len(blocks)} block ids "
+        f"enumerated {len(items)} giveable item ids (72 explicit items + "
+        f"{len(items) - 72} block items) and {len(blocks)} block ids "
         f"(2 with no item) from {PORT}"
     )
     if selftest:

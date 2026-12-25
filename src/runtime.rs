@@ -455,6 +455,94 @@ pub fn bowl_line(pos: [i32; 3], stored: Option<(&str, u32)>) -> String {
     }
 }
 
+/// The familiar ring the jar binds to a player's Curios ring slot
+/// (`data/curios/tags/item/ring.json`).
+pub const FAMILIAR_RING: &str = "occultism:familiar_ring";
+
+/// One of the jar's player Curios slot positions, registered on the pin's
+/// inventory-slot surface (`MenusRegistrar::inventory_slot`): its id in the
+/// mod's namespace, the Curios tag that accepts its items, its GUI position
+/// relative to the inventory origin, and the accepted item ids the carried
+/// `curios:<slot>` tag names. The jar's `hands` slot has `size: 2`, so it is
+/// two positions (`hands_1`, `hands_2`) sharing one tag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FamiliarSlot {
+    /// The registered inventory slot id (`occultism:ring`, ...).
+    pub id: &'static str,
+    /// The jar's Curios item tag that accepts this slot's items.
+    pub tag: &'static str,
+    /// GUI pixels relative to the inventory origin.
+    pub position: [i16; 2],
+    /// The item ids the carried tag names (checked against the tag file).
+    pub accepts: &'static [&'static str],
+}
+
+/// The five player slots the jar gives a player: Curios `ring` (1), `hands`
+/// (2), `head` (1) and `belt` (1), all positioned left of the inventory panel
+/// where the pin's hit-testing and drawing accept slots outside the image.
+pub static FAMILIAR_SLOTS: [FamiliarSlot; 5] = [
+    FamiliarSlot {
+        id: "occultism:ring",
+        tag: "curios:ring",
+        position: [-20, 8],
+        accepts: &["occultism:familiar_ring"],
+    },
+    FamiliarSlot {
+        id: "occultism:hands_1",
+        tag: "curios:hands",
+        position: [-20, 26],
+        accepts: &["occultism:storage_remote", "occultism:true_sight_staff"],
+    },
+    FamiliarSlot {
+        id: "occultism:hands_2",
+        tag: "curios:hands",
+        position: [-20, 44],
+        accepts: &["occultism:storage_remote", "occultism:true_sight_staff"],
+    },
+    FamiliarSlot {
+        id: "occultism:head",
+        tag: "curios:head",
+        position: [-20, 62],
+        accepts: &["occultism:otherworld_goggles"],
+    },
+    FamiliarSlot {
+        id: "occultism:belt",
+        tag: "curios:belt",
+        position: [-20, 80],
+        accepts: &["occultism:satchel", "occultism:ender_satchel"],
+    },
+];
+
+/// One familiar slot by its registered id.
+pub fn familiar_slot(id: &str) -> Option<&'static FamiliarSlot> {
+    FAMILIAR_SLOTS.iter().find(|slot| slot.id == id)
+}
+
+/// Whether `item` may go into the familiar slot `id`: the jar's Curios tag
+/// acceptance rule (`may_place`). A refusal or an unknown slot takes nothing.
+pub fn familiar_slot_accepts(id: &str, item: &str) -> bool {
+    familiar_slot(id).is_some_and(|slot| slot.accepts.contains(&item))
+}
+
+/// The `/occultism slots` readout: every registered slot in registration order,
+/// its path (the id without the namespace) and its stack or `none`, e.g.
+/// `Familiar slots: ring=occultism:familiar_ring x1, hands_1=none, ...`.
+pub fn familiar_slots_line(contents: &[Option<(&str, u32)>]) -> String {
+    let mut line = String::from("Familiar slots: ");
+    for (index, slot) in FAMILIAR_SLOTS.iter().enumerate() {
+        if index > 0 {
+            line.push_str(", ");
+        }
+        let name = slot.id.rsplit(':').next().unwrap_or(slot.id);
+        let value = match contents.get(index).copied().flatten() {
+            Some((item, count)) => format!("{item} x{count}"),
+            None => "none".to_owned(),
+        };
+        line.push_str(&format!("{name}={value}"));
+    }
+    line
+}
+
 /// A player's game mode, as the click guard needs it.
 /// A mirror of the game's four modes rather than the SDK's `GameMode`: this
 /// module carries no `mod_api` type, so the glue maps one to the other.
@@ -4967,6 +5055,305 @@ mod tests {
         assert!(
             tab.contains("\"occultism:otherworld_wood\""),
             "the tab does not list occultism:otherworld_wood"
+        );
+    }
+
+    #[test]
+    fn the_otherworld_logs_join_the_vanilla_logs_tag() {
+        // The jar's `data/minecraft/tags/item/logs.json` adds
+        // `#occultism:otherworld_logs` to vanilla's `minecraft:logs`, so the mod's
+        // logs are valid wherever vanilla reads that tag (the campfire, smoker and
+        // soul campfire recipes). The referenced tag must hold only carried ids:
+        // a vanilla tag naming an unregistered item is a silent hole.
+        let values = tag_values("minecraft/tags/item/logs");
+        assert!(
+            values.iter().any(|v| v == "#occultism:otherworld_logs"),
+            "minecraft:logs does not reference the mod's log tag: {values:?}"
+        );
+        let logs = tag_values("occultism/tags/item/otherworld_logs");
+        assert_eq!(
+            logs.len(),
+            6,
+            "the log tag is the jar's six members: {logs:?}"
+        );
+        for id in &logs {
+            assert!(
+                id.starts_with("occultism:"),
+                "a non-mod id in the log tag: {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_otherworld_logs_burn_in_the_vanilla_logs_that_burn_tag() {
+        // The jar's `data/minecraft/tags/item/logs_that_burn.json` lists the six
+        // otherwood log-family ids explicitly (where its `logs.json` references
+        // the mod's tag), and vanilla's charcoal recipe reads
+        // `#minecraft:logs_that_burn` as its ingredient, so this membership is
+        // what lets the mod's logs smelt into charcoal. The listed set must be
+        // exactly the mod's carried log tag: a vanilla tag naming an
+        // unregistered item is a silent hole.
+        let values = tag_values("minecraft/tags/item/logs_that_burn");
+        assert!(
+            values.iter().all(|v| !v.starts_with('#')),
+            "the jar's logs_that_burn lists ids, not a tag reference: {values:?}"
+        );
+        let mut listed = values.clone();
+        listed.sort();
+        let mut carried = tag_values("occultism/tags/item/otherworld_logs");
+        carried.sort();
+        assert_eq!(
+            listed, carried,
+            "logs_that_burn must list exactly the mod's carried log ids"
+        );
+        for id in &values {
+            assert!(
+                id.starts_with("occultism:"),
+                "a non-mod id in the burning log tag: {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_otherworld_logs_join_the_vanilla_block_log_tags() {
+        // The jar's `data/minecraft/tags/block/logs.json` and `logs_that_burn.json`
+        // both reference `#occultism:otherworld_logs`, and a tag reference inside a
+        // BLOCK tag resolves in the block registry - so the mod's block tag must
+        // travel with them. A reference to a tag the package does not carry is a
+        // silent hole: the predicate then never matches the mod's blocks.
+        for name in ["logs", "logs_that_burn"] {
+            let values = tag_values(&format!("minecraft/tags/block/{name}"));
+            assert!(
+                values.iter().any(|v| v == "#occultism:otherworld_logs"),
+                "minecraft:{name} (block) does not reference the mod's block log tag: {values:?}"
+            );
+        }
+        let blocks = tag_values("occultism/tags/block/otherworld_logs");
+        assert_eq!(
+            blocks.len(),
+            6,
+            "the block log tag is the jar's six members: {blocks:?}"
+        );
+        for id in &blocks {
+            assert!(
+                id.starts_with("occultism:"),
+                "a non-mod id in the block log tag: {id}"
+            );
+        }
+        let mut blocks = blocks;
+        blocks.sort();
+        let mut items = tag_values("occultism/tags/item/otherworld_logs");
+        items.sort();
+        assert_eq!(
+            blocks, items,
+            "the block and item log tags must name the same six ids"
+        );
+    }
+
+    #[test]
+    fn the_saplings_join_the_vanilla_saplings_block_tag() {
+        // The jar's `data/minecraft/tags/block/saplings.json` adds
+        // `#occultism:saplings/otherworld` and `#occultism:saplings/otherworld_natural`
+        // to vanilla's `minecraft:saplings` BLOCK tag. That tag is the one measurable
+        // consumer at this pin: `minecraft:washed_away_by_fluids` references it and
+        // the fluid code reads that (`horizon-world/src/level/fluids.rs`: a block
+        // that can hold the fluid is replaced by it), so the mod's saplings are
+        // washed away by flowing water exactly as vanilla's are. A reference to a
+        // tag the package does not carry is a silent hole: nothing washes.
+        // The ITEM view of `minecraft:saplings` has no consumer at the pin
+        // (`tags.saplings` is never read) and is deliberately not carried.
+        let values = tag_values("minecraft/tags/block/saplings");
+        for reference in [
+            "#occultism:saplings/otherworld",
+            "#occultism:saplings/otherworld_natural",
+        ] {
+            assert!(
+                values.iter().any(|v| v == reference),
+                "minecraft:saplings (block) does not reference {reference}: {values:?}"
+            );
+        }
+        let mut saplings = tag_values("occultism/tags/block/saplings/otherworld");
+        saplings.sort();
+        assert_eq!(
+            saplings,
+            [
+                "occultism:otherworld_sapling",
+                "occultism:otherworld_sapling_natural"
+            ],
+            "the otherworld sapling tag is the jar's two members"
+        );
+        assert_eq!(
+            tag_values("occultism/tags/block/saplings/otherworld_natural"),
+            ["occultism:otherworld_sapling_natural"],
+            "the natural sapling tag is the jar's one member"
+        );
+    }
+
+    #[test]
+    fn the_familiar_slots_are_the_jars_curios_slots() {
+        let slots: Vec<FamiliarSlot> = FAMILIAR_SLOTS.to_vec();
+        assert_eq!(
+            slots.len(),
+            5,
+            "the jar gives the player ring (1), hands (2), head (1) and belt (1): {slots:?}"
+        );
+        let ids: Vec<&str> = slots.iter().map(|slot| slot.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "occultism:ring",
+                "occultism:hands_1",
+                "occultism:hands_2",
+                "occultism:head",
+                "occultism:belt",
+            ],
+            "the registered slot ids, in registration order (slot 2000 is ring)"
+        );
+        let tags: Vec<&str> = slots.iter().map(|slot| slot.tag).collect();
+        assert_eq!(
+            tags,
+            [
+                "curios:ring",
+                "curios:hands",
+                "curios:hands",
+                "curios:head",
+                "curios:belt",
+            ],
+            "each slot accepts the jar's Curios tag"
+        );
+        // The carried tag files are the acceptance truth: `accepts` must equal
+        // what the jar's `data/curios/tags/item/<slot>.json` names, and the jar's
+        // own slot sizes (ring 1, hands 2, head 1, belt 1) must match the layout.
+        for (slot, tag, count) in [
+            (slots[0], "curios/tags/item/ring", 1),
+            (slots[1], "curios/tags/item/hands", 2),
+            (slots[3], "curios/tags/item/head", 1),
+            (slots[4], "curios/tags/item/belt", 1),
+        ] {
+            let mut accepted: Vec<&str> = slot.accepts.to_vec();
+            accepted.sort_unstable();
+            let mut values = tag_values(tag);
+            values.sort();
+            let message = format!("{} accepts what the carried {tag}.json names", slot.id);
+            assert_eq!(accepted, values, "{message}");
+            let file = tag.split('/').nth(3).unwrap_or(tag);
+            let declaration = content(&format!("occultism/curios/slots/{file}.json"));
+            assert!(
+                declaration.contains(&format!("\"size\": {count}")),
+                "occultism/curios/slots/{file}.json should declare size {count}: {declaration}"
+            );
+        }
+        assert_eq!(
+            tag_values("curios/tags/item/hands"),
+            ["occultism:storage_remote", "occultism:true_sight_staff"]
+        );
+        assert_eq!(
+            tag_values("curios/tags/item/head"),
+            ["occultism:otherworld_goggles"]
+        );
+        assert_eq!(
+            tag_values("curios/tags/item/belt"),
+            ["occultism:satchel", "occultism:ender_satchel"]
+        );
+        // The player binding names the slots.
+        let binding = content("occultism/curios/entities/occultism_player.json");
+        for slot in ["belt", "hands", "head", "ring"] {
+            assert!(
+                binding.contains(&format!("\"{slot}\"")),
+                "the player binding lost {slot}: {binding}"
+            );
+        }
+        // Positions are distinct and none sits on another slot.
+        let mut positions: Vec<[i16; 2]> = slots.iter().map(|slot| slot.position).collect();
+        positions.sort_unstable();
+        positions.dedup();
+        assert_eq!(positions.len(), 5, "two familiar slots overlap");
+        // Acceptance: ring only the familiar ring; hands neither the ring nor a
+        // head/belt item; cobblestone accepted nowhere.
+        assert!(familiar_slot_accepts("occultism:ring", FAMILIAR_RING));
+        assert!(!familiar_slot_accepts(
+            "occultism:ring",
+            "minecraft:cobblestone"
+        ));
+        assert!(!familiar_slot_accepts("occultism:hands_1", FAMILIAR_RING));
+        assert!(familiar_slot_accepts(
+            "occultism:hands_2",
+            "occultism:true_sight_staff"
+        ));
+        assert!(!familiar_slot_accepts(
+            "occultism:hands_1",
+            "occultism:otherworld_goggles"
+        ));
+        assert!(familiar_slot_accepts(
+            "occultism:head",
+            "occultism:otherworld_goggles"
+        ));
+        assert!(familiar_slot_accepts(
+            "occultism:belt",
+            "occultism:ender_satchel"
+        ));
+        assert!(!familiar_slot_accepts(
+            "occultism:belt",
+            "minecraft:cobblestone"
+        ));
+        assert!(!familiar_slot_accepts("occultism:unknown", FAMILIAR_RING));
+        assert_eq!(familiar_slot("occultism:ring"), Some(&slots[0]));
+        assert_eq!(familiar_slot("occultism:unknown"), None);
+    }
+
+    #[test]
+    fn the_familiar_slots_line_names_every_slot() {
+        let empty = [None, None, None, None, None];
+        assert_eq!(
+            familiar_slots_line(&empty),
+            "Familiar slots: ring=none, hands_1=none, hands_2=none, head=none, belt=none"
+        );
+        let ring = [Some((FAMILIAR_RING, 1)), None, None, None, None];
+        assert_eq!(
+            familiar_slots_line(&ring),
+            "Familiar slots: ring=occultism:familiar_ring x1, hands_1=none, hands_2=none, head=none, belt=none"
+        );
+        let mixed = [
+            None,
+            Some(("occultism:storage_remote", 1)),
+            Some(("occultism:true_sight_staff", 1)),
+            None,
+            Some(("occultism:satchel", 1)),
+        ];
+        assert_eq!(
+            familiar_slots_line(&mixed),
+            "Familiar slots: ring=none, hands_1=occultism:storage_remote x1, hands_2=occultism:true_sight_staff x1, head=none, belt=occultism:satchel x1"
+        );
+    }
+
+    #[test]
+    fn the_familiar_ring_item_and_curio_data_are_carried() {
+        let item = include_str!("../data/occultism/horizon/item/familiar_ring.json");
+        assert!(
+            item.contains("\"max_stack_size\": 1"),
+            "the ring is stacksTo(1): {item}"
+        );
+        assert!(item.contains("\"template\": \"minecraft:paper\""));
+        let model = include_str!("../assets/occultism/models/item/familiar_ring.json");
+        assert!(
+            model.contains("\"layer0\": \"occultism:item/familiar_ring\""),
+            "the ring model points at its texture: {model}"
+        );
+        let lang = include_str!("../assets/occultism/lang/en_us.json");
+        assert!(
+            lang.contains("\"item.occultism.familiar_ring\": \"Familiar Ring\""),
+            "the ring has its lang name"
+        );
+        let tab = include_str!("../data/occultism/horizon/creative_tab/spirit_fire.json");
+        assert!(
+            tab.contains("\"occultism:familiar_ring\""),
+            "the creative tab lists the ring"
+        );
+        let texture = include_bytes!("../assets/occultism/textures/item/familiar_ring.png");
+        assert!(
+            texture.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "the carried texture is a real PNG ({} bytes)",
+            texture.len()
         );
     }
 }

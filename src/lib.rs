@@ -185,6 +185,10 @@ impl Hooks for Mod {
                 },
             );
         }
+        // The jar's player Curios slots (`ring`, `hands` x2, `head`, `belt`) on
+        // the pin's inventory-slot surface, backed by the per-player
+        // `occultism:familiar_slots` attachment.
+        support::register_familiar_slots(r);
     }
 
     /// `/occultism info|recipes`: the fire's readout and the loaded recipe table.
